@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import {gradeShadowing, pickRecognition, transcriptLines} from '../shadowing-score.mjs';
 import {startShadowingCapture, useRecordedSpeech} from '../shadowing-capture.mjs';
 import {shadowingLessons, practiceRange} from '../shadowing-lessons.mjs';
+import {createShadowing} from '../shadowing.mjs';
+
+test('the Shadowing library and lesson links resolve separately', () => {
+  const view = createShadowing({initialLesson: 'removed-lesson'});
+  const url = () => {
+    const search = new URLSearchParams({screen: 'shadowing'});
+    view.params(search);
+    return '?' + search;
+  };
+  assert.equal(url(), '?screen=shadowing');
+  view.selectLesson('GQhBXC8bPzM');
+  assert.equal(url(), '?screen=shadowing&lesson=GQhBXC8bPzM');
+  view.selectLesson('');
+  assert.equal(url(), '?screen=shadowing');
+  const openedFromLink = createShadowing({initialLesson:'_WnWyOvldsc'});
+  const search = new URLSearchParams();
+  openedFromLink.params(search);
+  assert.equal(search.get('lesson'), '_WnWyOvldsc');
+});
 
 test('the seven production lessons have ordered timed text and usable clip groups', () => {
   assert.deepEqual(shadowingLessons.map(item=>item.id), [

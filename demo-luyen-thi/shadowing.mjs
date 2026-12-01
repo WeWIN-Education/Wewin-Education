@@ -9,6 +9,48 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(second
 const copy = (vi, en) => getLanguage() === 'en' ? en : vi;
 const button = (name, action, attrs = '', style = '') =>
   `<button class="btn ${style}" type="button" data-shadow="${action}" ${attrs}>${name}</button>`;
+const libraryUrl = '?screen=shadowing';
+const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
+
+function lessonScores(lesson) {
+  if (!lesson) return {};
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem('wewin_shadowing_progress_' + lesson.id + '-v1') || '{}');
+    return Object.fromEntries(Object.entries(saved || {}).filter(([key, value]) => /^(?:group:)?\d+$/.test(key) && Number.isInteger(value) && value >= 0 && value <= 100));
+  } catch { return {}; }
+}
+
+function libraryMarkup() {
+  const lang = getLanguage();
+  return `<section class="shadowing shadow-library" aria-labelledby="shadowing-title">
+    <header class="shadow-heading"><div><h1 id="shadowing-title">Shadowing</h1>
+      <p>${copy('Chọn một truyện để nghe và nhắc lại theo lời mẫu.', 'Choose a story to listen and repeat.')}</p>
+    </div></header>
+    <ul class="shadow-catalog" aria-label="${copy('Bài luyện Shadowing', 'Shadowing lessons')}">
+      ${shadowingLessons.map((item, i) => {
+        const image = 'https://i.ytimg.com/vi/' + item.id + '/';
+        const progress = lessonScores(item);
+        const completed = item.cues.filter((_, j) => progress[j] !== undefined).length;
+        return `<li>
+          <a class="shadow-card" href="${libraryUrl}&amp;lesson=${item.id}" data-shadow-route="${item.id}">
+            <div class="shadow-card-cover">
+              <img src="${image}maxresdefault.jpg" srcset="${image}mqdefault.jpg 320w, ${image}maxresdefault.jpg 1280w"
+                sizes="(max-width: 559px) calc(100vw - 32px), (max-width: 1099px) 45vw, 405px"
+                width="1280" height="720" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async" alt="">
+              <span class="shadow-card-play">${playIcon}</span>
+              <span class="shadow-duration" aria-label="${copy('Thời lượng', 'Duration')} ${clock(item.duration)}">${clock(item.duration)}</span>
+            </div>
+            <div class="shadow-card-copy">
+              <h2>${esc(copy(item.titleVi, item.titleEn))}</h2>
+              <p lang="${lang === 'en' ? 'vi' : 'en'}">${esc(copy(item.titleEn, item.titleVi))}</p>
+              <span class="shadow-card-meta">${completed ? copy(`Đã luyện ${completed}/${item.cues.length} đoạn`, `${completed}/${item.cues.length} clips practised`) : copy(`${item.cues.length} đoạn luyện`, `${item.cues.length} practice clips`)}</span>
+            </div>
+          </a>
+        </li>`;
+      }).join('')}
+    </ul>
+  </section>`;
+}
 function timedWords(cue) {
   const words = cue.text.split(/\s+/);
   const weights = words.map(word => Math.max(2, word.replace(/[^\p{L}\p{N}]/gu,'').length) + (/[.!?]$/.test(word) ? 2.5 : /[,;:]$/.test(word) ? 1.5 : 0));
@@ -54,18 +96,12 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
   let index = 0, whole = false, translation = true, selectedCue = null, animation = null, highlightedWord, auto = false, autoTimer, awaitingNext = false;
   let state = 'idle', recording, captureScope, recordTimer, recordStarted, recordLimit, transcript = '', issue = '';
   const takes = new Map();
-  let lesson = shadowingLessons.find(item => item.id === initialLesson) || shadowingLessons[0];
+  let lesson = shadowingLessons.find(item => item.id === initialLesson);
   let checkingRecording = '';
   const storageKey = () => 'wewin_shadowing_progress_' + lesson.id + '-v1';
   const videoUrl = () => 'https://www.youtube.com/watch?v=' + lesson.id;
-  function readScores() {
-    try {
-      const saved = JSON.parse(globalThis.localStorage?.getItem(storageKey()) || '{}');
-      return Object.fromEntries(Object.entries(saved || {}).filter(([key, value]) => /^(?:group:)?\d+$/.test(key) && Number.isInteger(value) && value >= 0 && value <= 100));
-    } catch { return {}; }
-  }
-  let scores = readScores();
-  let cues = lesson.cues;
+  let scores = lessonScores(lesson);
+  let cues = lesson?.cues || [];
   let cueWords = cues.map(timedWords);
 
   const busy = () => state !== 'idle';
@@ -453,7 +489,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
   }
 
   function stop({keepTakes = false} = {}) {
-    if (!shell) return;
+    if (!shell) { host = null; return; }
     document.removeEventListener('keydown', keyboard);
     window.removeEventListener('pagehide', stop);
     clearAuto();
@@ -480,34 +516,44 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
   }
 
   function selectLesson(id) {
-    const next = shadowingLessons.find(item => item.id === id) || shadowingLessons[0];
+    const next = shadowingLessons.find(item => item.id === id);
     if (next === lesson) return;
-    const root = host?.parentNode;
     stop();
     lesson = next;
-    cues = lesson.cues;
+    cues = lesson?.cues || [];
     cueWords = cues.map(timedWords);
-    scores = readScores();
+    scores = lessonScores(lesson);
     index = 0;
     whole = false;
-    if (root) mount(root, true);
   }
 
-  function mount(root, focusLesson = false) {
+  function routeLink(event) {
+    const link = event.target.closest('[data-shadow-route]');
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onLessonChange(link.dataset.shadowRoute);
+  }
+
+  function mount(root) {
     const slot = root.querySelector('#shadowing-root');
     if (!slot || slot === host) return;
     stop({keepTakes: true});
     host = slot;
+    if (!lesson) {
+      host.innerHTML = libraryMarkup();
+      host.firstElementChild.addEventListener('click', routeLink);
+      return;
+    }
     host.innerHTML = `<section class="shadowing" aria-labelledby="shadowing-title">
-      <header class="shadow-heading"><div><h1 id="shadowing-title">Shadowing</h1><p>${copy('Nghe mẫu, nhắc lại và xem kết quả từng từ.', 'Listen, repeat, and check each word.')}</p></div>
-      </header>
-      <label class="shadow-lesson-picker"><span>${copy('Chọn bài luyện', 'Choose a lesson')}</span>
-        <select class="shadow-lesson">${shadowingLessons.map((item, i) => `<option value="${item.id}" ${lesson === item ? 'selected' : ''}>${i + 1}. ${esc(copy(item.titleVi, item.titleEn))}</option>`).join('')}</select>
-      </label>
+      <a class="shadow-back" href="${libraryUrl}" data-shadow-route="">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        ${copy('Danh sách bài luyện', 'All lessons')}
+      </a>
+      <header class="shadow-heading"><div><h1 id="shadowing-title">${esc(copy(lesson.titleVi, lesson.titleEn))}</h1>
+        <p lang="${getLanguage() === 'en' ? 'vi' : 'en'}">${esc(copy(lesson.titleEn, lesson.titleVi))}</p></div></header>
       <div class="shadow-grid">
         <div class="shadow-main">
-          <section class="shadow-player" aria-labelledby="shadow-video-title">
-            <header><h2 id="shadow-video-title">${esc(copy(lesson.titleVi, lesson.titleEn))}</h2></header>
+          <section class="shadow-player" aria-label="${copy('Video mẫu', 'Sample video')}">
             <div class="shadow-media"><div class="shadow-video"></div><div class="shadow-load"><p class="shadow-load-text"></p>${button(copy('Mở video mẫu', 'Load sample video'), 'load', '', 'primary')}</div></div>
             <div class="shadow-video-tools"><label>${copy('Tốc độ', 'Speed')} <select class="shadow-speed" disabled><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option></select></label>
             <a class="shadow-source" href="${videoUrl()}" rel="noopener noreferrer" target="_blank">${copy('Video gốc trên YouTube', 'Original video on YouTube')}</a></div>
@@ -522,6 +568,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       </div>
     </section>`;
     shell = host.firstElementChild;
+    shell.addEventListener('click', routeLink);
     shell.addEventListener('click', event => {
       const target = event.target.closest('[data-shadow]');
       if (target && !target.disabled) action(target);
@@ -530,16 +577,10 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       playbackRate = Number(event.target.value);
       player?.setPlaybackRate?.(playbackRate);
     });
-    show('.shadow-lesson').addEventListener('change', event => {
-      const id = event.target.value;
-      selectLesson(id);
-      onLessonChange(id);
-    });
     document.addEventListener('keydown', keyboard);
     window.addEventListener('pagehide', stop, {once: true});
     renderParts();
-    if (focusLesson) show('.shadow-lesson').focus({preventScroll: true});
   }
 
-  return {mount, stop, selectLesson, params(search) { search.set('lesson', lesson.id); }};
+  return {mount, stop, selectLesson, params(search) { if (lesson) search.set('lesson', lesson.id); }};
 }

@@ -33,8 +33,8 @@ const storylandEditions = new Map(['storyland', 'storyland-robot'].map(edition =
 const shadowing = createShadowing({
  initialLesson: initial.get('lesson'),
  onLessonChange(lesson) {
-  const params = new URLSearchParams({screen:'shadowing', lesson});
-  window.history.pushState(null, '', '?' + params);
+  shadowing.selectLesson(lesson);
+  navigate('shadowing');
  },
 });
 const isPublicLearningScreen = value => value === 'vocab' || value === 'shadowing' || storylandEditions.has(value);
@@ -63,7 +63,7 @@ function render(){
  const focusData=focused?.dataset&&(focused.dataset.action||focused.dataset.vocab)?{...focused.dataset}:null,focusId=focused?.id;
  document.body.dataset.screen=screen;document.documentElement.lang=getLanguage();
  const params=new URLSearchParams({screen});if(['intro','exam','result'].includes(screen)){params.set('test',exam.id);params.set('skill',skill);params.set('part',partIndex);if(attempt?.id)params.set('attempt',attempt.id);}if(screen==='staff'&&selectedStaffAttempt?.attempt?.id)params.set('attempt',selectedStaffAttempt.attempt.id);if(screen==='vocab')vocab.params(params);storyland?.params(params);if(screen==='shadowing')shadowing.params(params);
- const route = JSON.stringify([screen, screen==='intro'?exam.id:null, ['exam','result'].includes(screen)?attempt?.id:null]);
+ const route = JSON.stringify([screen, screen==='intro'?exam.id:null, ['exam','result'].includes(screen)?attempt?.id:null, screen==='shadowing'?params.get('lesson'):null]);
  const url = '?'+params;
  if (!lastRoute || replaceRoute || route === lastRoute) window.history.replaceState(null, '', url);
  else window.history.pushState(null, '', url);
@@ -199,7 +199,7 @@ document.addEventListener('click',async event=>{const el=event.target.closest('[
  if(action==='ui-language'){setLanguage(getLanguage()==='vi'?'en':'vi');return;}
  if(action==='vocab'){await vocab.open();navigate('vocab');return;}
  if(action==='storyland'){navigate('storyland');return;}
- if(action==='shadowing'){navigate('shadowing');return;}
+ if(action==='shadowing'){shadowing.selectLesson('');navigate('shadowing');return;}
  if(action.startsWith('storyland-')){await storylandEditions.get(screen)?.handleAction(action,el.dataset);return;}
  if(action==='my-assignments'){await refreshAssignments();navigate('assignments');return;}
  if(action==='refresh-assignments'){el.disabled=true;await refreshAssignments();render();return;}
