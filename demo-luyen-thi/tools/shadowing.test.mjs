@@ -2,6 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gradeShadowing, pickRecognition, transcriptLines} from '../shadowing-score.mjs';
 import {startShadowingCapture, useRecordedSpeech} from '../shadowing-capture.mjs';
+import {shadowingLessons, practiceRange} from '../shadowing-lessons.mjs';
+
+test('the seven production lessons have ordered timed text and usable clip groups', () => {
+  assert.deepEqual(shadowingLessons.map(item=>item.id), [
+    '_WnWyOvldsc','rzEbmps0jDc','Rwk9ZvWrRJE','UtaIa7tlvH4','yvAQjDJCCo8','7fgCMklj388','GQhBXC8bPzM',
+  ]);
+  assert.equal(shadowingLessons.reduce((n, lesson) => n + lesson.cues.length, 0), 183);
+  for (const lesson of shadowingLessons) {
+    let previousEnd = 0;
+    for (const [i, cue] of lesson.cues.entries()) {
+      assert.ok(cue.start >= previousEnd && cue.end > cue.start && cue.end <= lesson.duration);
+      assert.ok(cue.text.trim() && cue.vi.trim());
+      assert.equal(gradeShadowing(cue.text, cue.text).score, 100);
+      assert.deepEqual(practiceRange(lesson.cues, i, false), {start:cue.start,end:cue.end,text:cue.text,last:i});
+      const group = practiceRange(lesson.cues, i, true);
+      assert.ok(group.last >= i && group.last <= i + 2);
+      assert.ok(group.end - cue.start <= 22);
+      assert.ok(group.text.split(/\s+/).length <= 44);
+      previousEnd = cue.end;
+    }
+  }
+});
 
 test('shadowing aligns spoken words without speaker labels, splitting around abbreviations', () => {
   assert.deepEqual(transcriptLines('Tony: Hello, Dr. Brown. How are you?\nJenny: I am fine.'), [

@@ -30,7 +30,13 @@ const storylandEditions = new Map(['storyland', 'storyland-robot'].map(edition =
  redraw: () => { if (screen === edition) render(); },
  robot: edition === 'storyland-robot',
 })]));
-const shadowing = createShadowing();
+const shadowing = createShadowing({
+ initialLesson: initial.get('lesson'),
+ onLessonChange(lesson) {
+  const params = new URLSearchParams({screen:'shadowing', lesson});
+  window.history.pushState(null, '', '?' + params);
+ },
+});
 const isPublicLearningScreen = value => value === 'vocab' || value === 'shadowing' || storylandEditions.has(value);
 let attempt=null,answers={},writing={},selectedName='',tool='colour',color='blue',wordArea='',undo=[],audioSource='',draftTimer=null,pendingDraft=null,category='all',query='',limit=6,boardLevel='starters',boardExam='starters-01',boardEntries=[],history=[],staff=null,staffStudent='',staffAttempts=[],selectedStaffAttempt=null,review=null,errorMessage='',busy=false,saveMessage=t('Saved on this device'),gatePromise,reviewTimer=null;
 let historyAvailable=true,catalogSearchTimer=null;
@@ -56,7 +62,7 @@ function render(){
  const focused=document.documentElement.dataset.input==='keyboard'&&root.contains(document.activeElement)?document.activeElement:null;
  const focusData=focused?.dataset&&(focused.dataset.action||focused.dataset.vocab)?{...focused.dataset}:null,focusId=focused?.id;
  document.body.dataset.screen=screen;document.documentElement.lang=getLanguage();
- const params=new URLSearchParams({screen});if(['intro','exam','result'].includes(screen)){params.set('test',exam.id);params.set('skill',skill);params.set('part',partIndex);if(attempt?.id)params.set('attempt',attempt.id);}if(screen==='staff'&&selectedStaffAttempt?.attempt?.id)params.set('attempt',selectedStaffAttempt.attempt.id);if(screen==='vocab')vocab.params(params);storyland?.params(params);
+ const params=new URLSearchParams({screen});if(['intro','exam','result'].includes(screen)){params.set('test',exam.id);params.set('skill',skill);params.set('part',partIndex);if(attempt?.id)params.set('attempt',attempt.id);}if(screen==='staff'&&selectedStaffAttempt?.attempt?.id)params.set('attempt',selectedStaffAttempt.attempt.id);if(screen==='vocab')vocab.params(params);storyland?.params(params);if(screen==='shadowing')shadowing.params(params);
  const route = JSON.stringify([screen, screen==='intro'?exam.id:null, ['exam','result'].includes(screen)?attempt?.id:null]);
  const url = '?'+params;
  if (!lastRoute || replaceRoute || route === lastRoute) window.history.replaceState(null, '', url);
@@ -295,6 +301,7 @@ window.addEventListener('popstate', async () => {
   await vocab.open(p.get('game'), p.get('unit'));
   render();
  } else if (next === 'shadowing') {
+  shadowing.selectLesson(p.get('lesson'));
   navigate(next,{replace:true});
  } else if (storylandEditions.has(next)) {
   replaceRoute = true;
