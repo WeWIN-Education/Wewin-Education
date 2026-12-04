@@ -9,6 +9,15 @@
   ],
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self' https://admin.wewin.edu.vn https://*.wewin.edu.vn http://localhost:3000 http://127.0.0.1:3000; base-uri 'self'; object-src 'none'"
+        }
+      ]
+    },
+    {
       "source": "/analytics-frame.html",
       "headers": [
         {"key": "Content-Security-Policy", "value": "frame-ancestors 'self'; sandbox allow-scripts"},
@@ -24,6 +33,10 @@
     "api/hub/exam-attempts.mjs": {
       "maxDuration": 30,
       "includeFiles": "server/**,generated/**"
+    },
+    "api/hub/embed-sso-consume.mjs": {
+      "maxDuration": 15,
+      "includeFiles": "server/**"
     }
   }
 }
