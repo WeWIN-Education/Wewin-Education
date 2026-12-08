@@ -40,7 +40,10 @@ test('real Postgres semantics: auth, permissions, atomic first ranking, idempote
   await repo.q('DELETE FROM practice_attempts WHERE owner_id=$1',[defaultAccount.body.user.id]);
 
   const crossOrigin=await fetch(origin+'/?resource=attempts',{method:'POST',headers:{Origin:'https://unrelated.example','Content-Type':'application/json',Cookie:cookies.student},body:JSON.stringify({examId:'flyers-06'})});assert.equal(crossOrigin.status,403);
-  await repo.createUser({username:'temporary',nickname:'Temporary',role:'student',passwordHash:password});const temporary=await login('temporary');assert.equal((await request('attempts',{cookie:temporary,data:{examId:'flyers-06'}})).body.code,'PASSWORD_CHANGE_REQUIRED');const changed=await request('password',{cookie:temporary,data:{currentPassword:'Temporary-12345',password:'Updated-123456'}});assert.equal(changed.status,200);assert.equal((await request('session',{cookie:temporary})).body.user,null);assert.equal((await request('session',{cookie:changed.cookie})).body.user.mustChangePassword,false);
+  await repo.createUser({username:'temporary',nickname:'Temporary',role:'student',passwordHash:password});const temporary=await login('temporary');assert.equal((await request('attempts',{cookie:temporary,data:{examId:'flyers-06'}})).body.code,'PASSWORD_CHANGE_REQUIRED');const changed=await request('password',{cookie:temporary,data:{currentPassword:'Temporary-12345',password:'Updated-123456'}});assert.equal(changed.status,200);assert.equal((await request('session',{cookie:temporary})).body.user,null);
+  const changedSession=await request('session',{cookie:changed.cookie});
+  assert.equal(changedSession.body.user.mustChangePassword,false);
+  assert.deepEqual(changed.body.user,changedSession.body.user);
   const cls=await repo.createClass('Class A',teacher.id);await repo.enroll(cls.id,student.id);
   assert.equal((await request('users',{cookie:cookies.teacher,data:{username:'bad',nickname:'Bad',role:'admin',password:'Temporary-12345'}})).status,403);
   const exam=exams.find(e=>e.id==='flyers-06');const start=()=>request('attempts',{cookie:cookies.student,data:{examId:exam.id}});const starts=await Promise.all([start(),start()]);assert.deepEqual(starts.map(r=>r.body.created).sort(),[false,true]);

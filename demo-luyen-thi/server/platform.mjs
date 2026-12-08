@@ -52,7 +52,7 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
    }
    if(resource==='logout'&&req.method==='POST'){if(token)await repo.endSession(hash(token));const guestToken=guestCookieToken(req.headers.cookie);if(guestToken)await repo.endGuestSession(guestTokenHash(guestToken));res.setHeader('Set-Cookie',[sessionCookie(req,'',true),guestCookie(req)]);return send(200,{ok:true});}
    if(resource==='password'&&req.method==='POST'){
-    requireUser(user);if(!await passwordMatches(input.currentPassword,user.password_hash))throw new ApiError(401,'Current password is incorrect.');await repo.changeUser(user.id,{passwordHash:await passwordHash(input.password),mustChange:false});const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),user.id);res.setHeader('Set-Cookie',sessionCookie(req,value));return send(200,{ok:true});
+    requireUser(user);if(!await passwordMatches(input.currentPassword,user.password_hash))throw new ApiError(401,'Current password is incorrect.');await repo.changeUser(user.id,{passwordHash:await passwordHash(input.password),mustChange:false});const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),user.id);res.setHeader('Set-Cookie',sessionCookie(req,value));return send(200,{ok:true,user:safeUser({...user,must_change_password:false})});
    }
    const publicResource=resource==='leaderboard';
    if(!user&&!guest&&guestAccess.reason&&!publicResource)throw new ApiError(401,guestAccess.reason==='expired'?'Your 24-hour guest access has expired. Please register again.':'Your guest session has expired. Sign in with your registered phone number.','GUEST_'+(guestAccess.reason==='expired'?'ACCESS_EXPIRED':'SESSION_EXPIRED'));

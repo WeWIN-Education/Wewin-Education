@@ -23,7 +23,7 @@ test('client renders overview, library, resumed draft, listening, result, histor
  globalThis.location={search:'',href:'https://exam.wewin.edu.vn/',origin:'https://exam.wewin.edu.vn'};
  globalThis.window={history:{replaceState(){},pushState(_state,_unused,url){historyEntries.push(url);}},scrollTo(){},addEventListener(name,fn){if(name==='message')onFrameReady=fn;},removeEventListener(){},dispatchEvent(){}};
  let user={id:'fixture-student',nickname:'Local QA Learner',role:'student',mustChangePassword:false};
- let anonymousChecks=0;
+ let anonymousChecks=0, temporaryPassword=false;
  const e=allExams[0];let stored={id:'fixture-attempt',exam_id:e.id,exam_version:e.version,answers:{},writing:{},created_at:'2026-10-24T01:00:00Z',updated_at:'2026-10-24T01:00:00Z',submitted_at:null};
  let started = false;
  globalThis.fetch=async(url,options={})=>{const p=new URL(url,'http://localhost').searchParams,resource=p.get('resource');calls.push(resource);let data;
@@ -34,7 +34,8 @@ test('client renders overview, library, resumed draft, listening, result, histor
   else if(resource==='attempt')data={attempt:stored,review:null};
   else if(resource==='leaderboard')data={entries:[]};
   else if(resource==='logout'){user=null;data={ok:true};}
-  else if(resource==='login'){user={id:'fixture-admin',nickname:'Local QA Admin',role:'admin',mustChangePassword:false};data={user};}
+  else if(resource==='login'){user={id:'fixture-admin',nickname:'Local QA Admin',role:'admin',mustChangePassword:temporaryPassword};data={user};}
+  else if(resource==='password'){user={...user,mustChangePassword:false};data={ok:true,user};}
   else if(resource==='staff')data={users:[{id:'fixture-student',nickname:'Local QA Learner',role:'student',active:true}],classes:[],enrollments:[]};
   else if(resource==='activity')data={activities:[{...stored,nickname:'Local QA Learner',username:'qa',role:'student',owner_kind:'user',total_score:stored.result?.total??null}]};
   else if(resource==='submit'){const completed=!stored.submitted_at;stored={...stored,submitted_at:'2026-10-24T02:00:00Z',result:grade(getExam(stored.exam_id),{})};data={attempt:stored,completed};}
@@ -104,19 +105,29 @@ test('client renders overview, library, resumed draft, listening, result, histor
  const nativeFormData=globalThis.FormData;
  globalThis.FormData=class{*[Symbol.iterator](){yield ['username','local.admin'];yield ['password','fixture'];}};
  try{
-  const submitLogin=async()=>{for(const fn of listeners.get('submit'))await fn({target:form,preventDefault(){}});};
+  const submitAuthForm=async(id='login-form')=>{form.id=id;for(const fn of listeners.get('submit'))await fn({target:form,preventDefault(){}});};
   await click('login');
   const staffCalls=calls.filter(resource=>resource==='staff').length;
   anonymousChecks=3;
-  await submitLogin();
+  await submitAuthForm();
   assert.equal(document.body.dataset.screen,'vocab');
   assert.equal(modal.open,true);
   assert.match(formError.textContent,/Chưa xác nhận được đăng nhập/);
   assert.equal(calls.filter(resource=>resource==='staff').length,staffCalls);
   anonymousChecks=1;
-  await submitLogin();
+  await submitAuthForm();
   assert.equal(document.body.dataset.screen,'staff',formError.textContent||node('screen-error').textContent);
   assert.equal(modal.open,false);
   assert.match(root.innerHTML,/Local QA Admin/);
+  await click('vocab');
+  await click('logout');
+  await click('login');
+  temporaryPassword=true;
+  await submitAuthForm();
+  assert.equal(modal.open,true);
+  assert.match(modal.innerHTML,/id="password-form"/);
+  await submitAuthForm('password-form');
+  assert.equal(modal.open,false,formError.textContent);
+  assert.equal(document.body.dataset.screen,'staff');
  }finally{globalThis.FormData=nativeFormData;}
 });
