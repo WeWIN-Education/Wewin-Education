@@ -8,6 +8,23 @@ import {createPlatformHandler} from '../server/platform.mjs';
 import {createLeadHandler} from '../lead-server.mjs';
 import {GUEST_IDLE_MS,GUEST_LIFETIME_MS,guestTokenHash,guestCookieToken} from '../server/guest-access.mjs';
 import {createGuestSessionGuard} from '../guest-session.mjs';
+import {api} from '../client-api.mjs';
+
+test('a late expired-guest response cannot expire a subsequent login', async t => {
+ const previousFetch=globalThis.fetch,previousWindow=globalThis.window;
+ t.after(()=>{globalThis.fetch=previousFetch;if(previousWindow)globalThis.window=previousWindow;else delete globalThis.window;});
+ let resolveTouch;
+ const events=[];
+ globalThis.window={dispatchEvent:event=>events.push(event.type)};
+ globalThis.fetch=url=>url.includes('touch-session')
+  ? new Promise(resolve=>{resolveTouch=resolve;})
+  : Promise.resolve(new Response(JSON.stringify({registered:true,guest:{id:'new'}})));
+ const old=api('touch-session',{data:{}});
+ await api('login',{data:{username:'fixture',password:'fixture'}});
+ resolveTouch(new Response(JSON.stringify({code:'GUEST_SESSION_EXPIRED',message:'Please sign in.'}),{status:401}));
+ await assert.rejects(old,{code:'GUEST_SESSION_EXPIRED'});
+ assert.deepEqual(events,[]);
+});
 
 test('guest access has a fixed 24-hour lifetime, a server-enforced 3-hour idle limit, and phone re-login',async()=>{
  const db=new PGlite(),repo=new Repository(db);await repo.migrate();
@@ -33,14 +50,17 @@ test('guest access has a fixed 24-hour lifetime, a server-enforced 3-hour idle l
   for(let i=0;i<3;i++)assert.equal((await request('session',{cookie:first})).body.registered,true);
   const row=await repo.guestSession(guestTokenHash(guestCookieToken(first)),id);assert.equal(new Date(row.last_activity_at).getTime(),start,'GET polling is not activity');
   time=start+GUEST_IDLE_MS;
-  const idle=await request('session',{cookie:first});assert.equal(idle.body.registered,false);assert.equal(idle.body.guestStatus,'idle_expired');assert.ok(idle.cookies.some(c=>c.includes('Max-Age=0')));
+  const idle=await request('session',{cookie:first});assert.equal(idle.body.registered,false);assert.equal(idle.body.guestStatus,'idle_expired');assert.deepEqual(idle.cookies,[]);
   for(const [resource,data] of [['attempts',{examId:'starters-06'}],['draft&id='+attemptId,{answers:{}}],['submit&id='+attemptId,{answers:{}}],['touch-session',{}]]){
-   const denied=await request(resource,{cookie:first,data});assert.equal(denied.status,401);assert.equal(denied.body.code,'GUEST_SESSION_EXPIRED');
+   const denied=await request(resource,{cookie:first,data});assert.equal(denied.status,401);assert.equal(denied.body.code,'GUEST_SESSION_EXPIRED');assert.deepEqual(denied.cookies,[]);
   }
   assert.equal((await request('attempt&id='+attemptId,{cookie:first})).status,401);
   assert.equal((await request('login',{data:{username:form.phone,password:'wrong'}})).status,401);
   const logged=await request('login',{data:{username:form.phone,password:'123'}});assert.equal(logged.status,200);assert.equal(logged.body.user,null);assert.equal(logged.body.accessType,'guest');
   const second=logged.cookie;assert.notEqual(second,first);assert.equal(logged.body.guest.id,id);assert.equal(logged.body.guest.expiresAt,expiry);
+  const lateCheck=await request('session',{cookie:first});
+  assert.equal(lateCheck.body.registered,false);
+  assert.deepEqual(lateCheck.cookies,[],'an old response must not overwrite a newer guest session');
   const history=await request('history',{cookie:second});assert.ok(history.body.attempts.some(a=>a.id===attemptId),'re-login retains the same guest draft owner');
   assert.equal((await request('writing&id='+attemptId,{cookie:second,data:{}})).status,401,'guests never gain student/AI permissions');
   // Keep active for a full day; activity may extend idle time but never the original access expiry.

@@ -1,5 +1,6 @@
 // Only literal interface copy is translated. Interpolated data and test content stay untouched.
 const pairs = [
+ ["Chưa xác nhận được đăng nhập. Vui lòng thử lại.", "We could not confirm your sign-in. Please try again."],
  ["Kiểm tra kết nối mạng rồi thử lại.", "Check your internet connection and try again."],
  ["Có lỗi xảy ra. Hãy thử lại.", "Something went wrong. Please try again."],
  ["Chưa mở được tài khoản và kết quả. Hãy thử lại sau.", "Accounts and results are temporarily unavailable. Please try again later."],

@@ -61,7 +61,7 @@ export function requireLeadAccess(){
     }catch(error){dialog.querySelector('#lead-submit-error').textContent=error.name==='TimeoutError'?t('Kết nối đang chậm. Thông tin vẫn được giữ; vui lòng thử lại.'):t(error.message);}
     finally{busy=false;if(!finished){if(languageControl)languageControl.disabled=false;button.disabled=false;button.removeAttribute('aria-busy');button.textContent=t('Hoàn tất và mở bài luyện');}}
   }
-  const authenticated=()=>{fetch('/api/practice?resource=session',{cache:'no-store',credentials:'same-origin'}).then(async r=>{if(r.ok&&(await r.json()).registered)unlock();}).catch(()=>{});};
+  const authenticated=event=>{if(event.detail?.registered)unlock();};
   window.addEventListener('wewin-authenticated',authenticated);access.then(()=>window.removeEventListener('wewin-authenticated',authenticated));
   unsubscribeLanguage=onLanguageChange(()=>{if(!finished&&!busy)render();});
   document.body.append(dialog);root.inert=true;document.body.classList.add('lead-locked');render();

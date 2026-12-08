@@ -28,7 +28,8 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
    const guestAccess=await authenticateGuest(repo,req.headers.cookie,leadKey,now());
    let guest=guestAccess.guest;
    const owner=user?{id:user.id,kind:'user'}:guest?{id:guest.id,kind:'guest'}:null;
-   if(!user&&guestAccess.reason&&guestAccess.reason!=='unavailable')res.setHeader('Set-Cookie',guestCookie(req));
+   // An old request can finish after a new sign-in. Only explicit auth actions
+   // should write the session cookies; expired guests are still rejected below.
    const sessionInfo=()=>({user:safeUser(user),registered:!!user||!!guest,accessType:user?'account':guest?'guest':'none',guest:user?null:guest,guestStatus:guestAccess.reason,databaseReady:!!repo,aiReady:!!process.env.OPENAI_API_KEY});
    if(req.method==='GET'&&resource==='session')return send(200,sessionInfo());
    if(!repo)throw new ApiError(503,'Accounts and results are temporarily unavailable. Please try again later.','DATABASE_UNAVAILABLE');
