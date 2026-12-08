@@ -205,6 +205,10 @@ export const shadowingLessons = lessons.map(([id, duration, titleVi, titleEn, ro
   cues: rows.map(([start, end, text, vi]) => ({start, end, text, vi})),
 }));
 
+export function cueAtTime(cues, time) {
+  return cues.findIndex(cue => time >= cue.start && time < cue.end);
+}
+
 export function practiceRange(cues, index, group) {
   const first = cues[index];
   let last = index, text = first.text;

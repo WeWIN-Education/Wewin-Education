@@ -3,7 +3,7 @@ import {escapeHTML as esc} from './learning-ui.mjs';
 import {gradeShadowing, pickRecognition} from './shadowing-score.mjs';
 import {canRecordShadowing, startShadowingCapture, useRecordedSpeech} from './shadowing-capture.mjs';
 import {createRecordedRecognizer} from './shadowing-asr.mjs';
-import {shadowingLessons, practiceRange} from './shadowing-lessons.mjs';
+import {shadowingLessons, practiceRange, cueAtTime} from './shadowing-lessons.mjs';
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const copy = (vi, en) => getLanguage() === 'en' ? en : vi;
@@ -93,7 +93,8 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
   const recordedRecognizer = createRecordedRecognizer();
   const recordedMode = useRecordedSpeech(globalThis.navigator) || !(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition);
   let host, shell, player, playerTimer, ready = false, loadingPlayer = false, playerError = false, playbackRate = 1, playing = false;
-  let index = 0, whole = false, translation = true, selectedCue = null, animation = null, highlightedWord, auto = false, autoTimer, awaitingNext = false;
+  let index = 0, whole = false, translation = true, selectedCue = null, animation = null, auto = false, autoTimer, awaitingNext = false;
+  let activeLine = -1, activeWord = -1, paintedLine, paintedWords = [], followSpeech = true, clipFinished = false;
   let state = 'idle', recording, captureScope, recordTimer, recordStarted, recordLimit, transcript = '', issue = '';
   const takes = new Map();
   let lesson = shadowingLessons.find(item => item.id === initialLesson);
@@ -142,12 +143,14 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
     show('.shadow-progress').textContent = copy(`Đã luyện ${progress}/${cues.length} đoạn`, `${progress}/${cues.length} clips practised`);
     buttons.innerHTML = cues.map((cue, i) => `<button type="button" class="shadow-cue" data-shadow="select" data-index="${i}" aria-pressed="${index === i}" ${busy() ? 'disabled' : ''}>
       <span class="shadow-cue-meta"><span>${clock(cue.start + .2)}</span>${scores[i] === undefined ? '' : `<strong>${scores[i]}%</strong>`}</span>
-      <span class="shadow-cue-copy"><strong lang="en">${esc(cue.text)}</strong>${translation ? `<span>${esc(cue.vi)}</span>` : ''}</span>
+      <span class="shadow-cue-copy"><strong lang="en">${cueWords[i].map(word => `<span>${esc(word.text)}</span>`).join(' ')}</strong>${translation ? `<span>${esc(cue.vi)}</span>` : ''}</span>
     </button>`).join('');
     const canRecord = canRecordShadowing();
     const group = sample();
-    const prompt = whole ? esc(group.text) : cueWords[index].map((word, i) =>
-      `<button class="shadow-timed-word" type="button" data-shadow="word" data-index="${i}" ${!ready || busy() ? 'disabled' : ''}>${esc(word.text)}</button>`).join(' ');
+    const prompt = whole ? cues.slice(index, group.last + 1).map((_, offset) =>
+      cueWords[index + offset].map((word, i) => `<span data-cue="${index + offset}" data-word="${i}">${esc(word.text)}</span>`).join(' ')).join(' ') :
+      cueWords[index].map((word, i) =>
+        `<button class="shadow-timed-word" type="button" data-shadow="word" data-index="${i}" data-cue="${index}" data-word="${i}" ${!ready || busy() ? 'disabled' : ''}>${esc(word.text)}</button>`).join(' ');
     const micLabel = ({
       starting: copy('Đang mở micro…', 'Opening microphone…'),
       recording: copy('Dừng ghi âm', 'Stop recording'),
@@ -189,12 +192,76 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       const targets = [...shell.querySelectorAll('[data-shadow]')];
       targets.find(el => el.dataset.shadow === clicked && el.dataset.index === activeIndex)?.focus({preventScroll: true});
     }
+    paintNarration(activeLine, activeWord);
+  }
+
+  function revealLine(line, center = false) {
+    const list = show('.shadow-sentences');
+    const row = list?.children[line];
+    if (!row) return;
+    const top = row.offsetTop - 4;
+    const bottom = row.offsetTop + row.offsetHeight + 4;
+    const height = list.clientHeight;
+    if (center || top < list.scrollTop || bottom > list.scrollTop + height) {
+      list.scrollTop = Math.max(0, top - (center ? height * .24 : Math.min(48, height * .14)));
+    }
+  }
+
+  function paintNarration(line, word) {
+    paintedLine?.classList.remove('is-speaking');
+    paintedWords.forEach(node => node.classList.remove('is-current'));
+    const row = show('.shadow-sentences')?.children[line];
+    paintedLine = row;
+    row?.classList.add('is-speaking');
+    const caption = show('.shadow-video-caption');
+    if (caption) {
+      caption.hidden = line < 0;
+      if (caption.dataset.cue !== String(line)) {
+        caption.dataset.cue = line;
+        caption.innerHTML = line < 0 ? '' : cueWords[line].map(item => `<span>${esc(item.text)}</span>`).join(' ');
+      }
+    }
+    paintedWords = [
+      row?.querySelector('strong')?.children[word],
+      caption?.children[word],
+      word < 0 ? null : show(`.shadow-model [data-cue="${line}"][data-word="${word}"]`),
+    ].filter(Boolean);
+    paintedWords.forEach(node => node.classList.add('is-current'));
+  }
+
+  function syncNarration(time, freePlayback = false) {
+    const line = cueAtTime(cues, time);
+    const word = line < 0 ? -1 : cueWords[line].findLastIndex(item => item.start <= time);
+    const lineChanged = line !== activeLine;
+    if (!lineChanged && word === activeWord) return;
+    activeLine = line;
+    activeWord = word;
+    // Playback can follow the current line without taking a result away.
+    if (line >= 0 && line !== index && freePlayback && !awaitingNext && !takes.has(takeKey())) {
+      index = line;
+      renderParts();
+    } else paintNarration(line, word);
+    if (followSpeech && lineChanged) revealLine(line);
+  }
+
+  function clearNarration() {
+    activeLine = activeWord = -1;
+    paintNarration(-1, -1);
+  }
+
+  function setFollowSpeech(follow) {
+    followSpeech = follow;
+    const button = show('[data-shadow="follow"]');
+    if (button) button.hidden = follow;
+    if (follow) revealLine(activeLine < 0 ? index : activeLine, true);
   }
 
   function settleClip() {
     selectedCue = null;
+    clipFinished = true;
     cancelAnimationFrame(animation);
-    highlightedWord?.classList.remove('is-current');
+    activeWord = -1;
+    if (activeLine >= 0) paintNarration(activeLine, activeWord);
     player?.pauseVideo?.();
     if (auto && !awaitingNext) autoTimer = setTimeout(() => { if (auto && !awaitingNext) beginRecording(); }, 250);
   }
@@ -206,13 +273,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       settleClip();
       return;
     }
-    const word = !whole && time < selected().end ? cueWords[index].findLastIndex(item => item.start <= time) : -1;
-    const next = word < 0 ? null : show('.shadow-model')?.children[word];
-    if (next !== highlightedWord) {
-      highlightedWord?.classList.remove('is-current');
-      next?.classList.add('is-current');
-      highlightedWord = next;
-    }
+    syncNarration(time, !selectedCue);
     animation = requestAnimationFrame(tick);
   }
 
@@ -233,6 +294,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       playerError = true;
       player?.destroy?.();
       player = null;
+      clearNarration();
       show('.shadow-video').replaceChildren();
       renderParts();
     }
@@ -261,8 +323,11 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
           playing = event.data === yt.PlayerState.PLAYING;
           cancelAnimationFrame(animation);
           if (playing && busy()) { player.pauseVideo(); return; }
-          if (playing) tick();
-          else if (event.data === yt.PlayerState.ENDED && selectedCue) settleClip();
+          if (playing) {
+            clipFinished = false;
+            tick();
+          } else if (event.data === yt.PlayerState.ENDED && selectedCue) settleClip();
+          else if (event.data === yt.PlayerState.PAUSED && !clipFinished && !busy()) syncNarration(player.getCurrentTime());
         },
         onError: fail,
         onAutoplayBlocked() {
@@ -279,7 +344,9 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
     if (!ready || busy()) return;
     clearTimeout(autoTimer);
     show('.shadow-replay audio')?.pause();
+    clipFinished = false;
     selectedCue = sample();
+    setFollowSpeech(true);
     player.seekTo(start, true);
     player.setPlaybackRate(playbackRate);
     player.playVideo();
@@ -290,17 +357,15 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
     index = i;
     issue = '';
     selectedCue = null;
+    clipFinished = true;
+    clearNarration();
     if (ready && seek) {
       player.pauseVideo();
       player.seekTo(selected().start, true);
       player.pauseVideo();
     }
     renderParts();
-    const list = show('.shadow-sentences');
-    const current = list?.children[index];
-    if (current && (current.offsetTop < list.scrollTop || current.offsetTop + current.offsetHeight > list.scrollTop + list.clientHeight)) {
-      list.scrollTop = Math.max(0, current.offsetTop - 4);
-    }
+    setFollowSpeech(true);
   }
 
   function next() {
@@ -328,6 +393,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
     clearTimeout(autoTimer);
     if (ready) player.pauseVideo();
     selectedCue = null;
+    clearNarration();
     awaitingNext = false;
     transcript = '';
     issue = '';
@@ -444,6 +510,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       case 'next':
       case 'continue': next(); break;
       case 'select': clearAuto(); select(Number(target.dataset.index)); break;
+      case 'follow': setFollowSpeech(true); break;
       case 'translation': translation = !translation; target.setAttribute('aria-pressed', String(translation)); renderParts(); break;
       case 'clip':
       case 'whole':
@@ -502,7 +569,11 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
     issue = '';
     checkingRecording = '';
     cancelAnimationFrame(animation);
-    highlightedWord = null;
+    paintedLine = null;
+    paintedWords = [];
+    activeLine = activeWord = -1;
+    followSpeech = true;
+    clipFinished = false;
     transcript = '';
     if (!keepTakes) {
       for (const take of takes.values()) if (take.recordingUrl) URL.revokeObjectURL(take.recordingUrl);
@@ -555,6 +626,7 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
         <div class="shadow-main">
           <section class="shadow-player" aria-label="${copy('Video mẫu', 'Sample video')}">
             <div class="shadow-media"><div class="shadow-video"></div><div class="shadow-load"><p class="shadow-load-text"></p>${button(copy('Mở video mẫu', 'Load sample video'), 'load', '', 'primary')}</div></div>
+            <p class="shadow-video-caption" lang="en" hidden></p>
             <div class="shadow-video-tools"><label>${copy('Tốc độ', 'Speed')} <select class="shadow-speed" disabled><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option></select></label>
             <a class="shadow-source" href="${videoUrl()}" rel="noopener noreferrer" target="_blank">${copy('Video gốc trên YouTube', 'Original video on YouTube')}</a></div>
           </section>
@@ -562,7 +634,10 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
         </div>
         <aside class="shadow-transcript" aria-label="${copy('Lời thoại mẫu', 'Sample dialogue')}">
           <header><div><h2>${copy('Lời thoại mẫu', 'Sample dialogue')}</h2><p class="shadow-progress"></p></div>
-          ${button(copy('Bản dịch', 'Translation'), 'translation', `aria-pressed="${translation}"`)}</header>
+          <div class="shadow-transcript-actions">
+            ${button(copy('Theo lời đọc', 'Follow along'), 'follow', 'hidden')}
+            ${button(copy('Bản dịch', 'Translation'), 'translation', `aria-pressed="${translation}"`)}
+          </div></header>
           <div class="shadow-sentences"></div>
         </aside>
       </div>
@@ -577,6 +652,10 @@ export function createShadowing({initialLesson = '', onLessonChange = () => {}} 
       playbackRate = Number(event.target.value);
       player?.setPlaybackRate?.(playbackRate);
     });
+    const list = show('.shadow-sentences');
+    const pauseFollow = () => { if (playing) setFollowSpeech(false); };
+    list.addEventListener('wheel', pauseFollow, {passive: true});
+    list.addEventListener('touchmove', pauseFollow, {passive: true});
     document.addEventListener('keydown', keyboard);
     window.addEventListener('pagehide', stop, {once: true});
     renderParts();

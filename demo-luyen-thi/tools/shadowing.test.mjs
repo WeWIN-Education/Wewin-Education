@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gradeShadowing, pickRecognition, transcriptLines} from '../shadowing-score.mjs';
 import {startShadowingCapture, useRecordedSpeech} from '../shadowing-capture.mjs';
-import {shadowingLessons, practiceRange} from '../shadowing-lessons.mjs';
+import {shadowingLessons, practiceRange, cueAtTime} from '../shadowing-lessons.mjs';
 import {createShadowing} from '../shadowing.mjs';
 
 test('the Shadowing library and lesson links resolve separately', () => {
@@ -41,6 +41,13 @@ test('the seven production lessons have ordered timed text and usable clip group
       assert.ok(group.text.split(/\s+/).length <= 44);
       previousEnd = cue.end;
     }
+  }
+});
+
+test('follow along selects the current clip after playing or seeking and skips silent gaps', () => {
+  const cues = [{start: 1, end: 4}, {start: 4, end: 8}, {start: 11, end: 15}];
+  for (const [time, expected] of [[0,-1], [1,0], [3.99,0], [4,1], [8,-1], [10.99,-1], [11,2], [15,-1], [2,0]]) {
+    assert.equal(cueAtTime(cues, time), expected, String(time));
   }
 });
 
