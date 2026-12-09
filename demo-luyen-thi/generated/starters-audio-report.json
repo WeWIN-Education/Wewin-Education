@@ -2,368 +2,368 @@
   "normalTests": 10,
   "hardTests": 10,
   "parts": 80,
-  "bytes": 365173509,
+  "bytes": 387809712,
   "allHardAudioPass": true,
   "files": [
     {
       "test": "starters-06",
       "part": 1,
       "file": "tests/06/listening-1.mp3",
-      "bytes": 4694560,
-      "durationSeconds": 293.35381,
-      "sha256": "c1e082a2e6cba832b471bcb22757e22657f2983ef793f7b3b55ab199e518bb4f",
-      "qa": "SUPPLIED"
+      "bytes": 5422893,
+      "durationSeconds": 338.855,
+      "sha256": "11ce65879e7390541d55ff2aadb6b92fe3550b5151925fd90eb507f0ab7c5ce4",
+      "qa": "PASS"
     },
     {
       "test": "starters-06",
       "part": 2,
       "file": "tests/06/listening-2.mp3",
-      "bytes": 4325502,
-      "durationSeconds": 270.287279,
-      "sha256": "f2ab95271b1dee592f7b51b126847d3d7756f73fc3bee057d0a139ffdb6f1dcd",
-      "qa": "SUPPLIED"
+      "bytes": 4639917,
+      "durationSeconds": 289.91,
+      "sha256": "1b1dcaecd8e68bdf3e160d4d780eb8adaa80ed3e48dba73a712c4d9b4ce4540e",
+      "qa": "PASS"
     },
     {
       "test": "starters-06",
       "part": 3,
       "file": "tests/06/listening-3.mp3",
-      "bytes": 4394047,
-      "durationSeconds": 274.559297,
-      "sha256": "26eab1d7a3ec67d98add1f661794538a857525c99e67f78dfaf6ca070d204cf1",
-      "qa": "SUPPLIED"
+      "bytes": 4525869,
+      "durationSeconds": 282.78,
+      "sha256": "774d29c0a2eddbcf94d90554dae79e7d267b69f36bb4d437d0543d62a5094ec4",
+      "qa": "PASS"
     },
     {
       "test": "starters-06",
       "part": 4,
       "file": "tests/06/listening-4.mp3",
-      "bytes": 5195693,
-      "durationSeconds": 324.663333,
-      "sha256": "652f68aabbb9037335a600a27c558e4341393c97eed350558cd5d303bf9ec03a",
-      "qa": "SUPPLIED"
+      "bytes": 6099501,
+      "durationSeconds": 381.125,
+      "sha256": "1b8d5117cdc9d865e4c80afd556a827fa8542153db875a638fbc6f066221e410",
+      "qa": "PASS"
     },
     {
       "test": "starters-07",
       "part": 1,
       "file": "tests/07/listening-1.mp3",
-      "bytes": 4690798,
-      "durationSeconds": 293.097868,
-      "sha256": "9094f662e3400d7fd426122fdce280750a144f97d1d1650f634d042665a15211",
-      "qa": "SUPPLIED"
+      "bytes": 5454381,
+      "durationSeconds": 340.805,
+      "sha256": "6ef5dbec320ee00422c729e1fc005a255529e3c8b824f820a691d5474b65b0fd",
+      "qa": "PASS"
     },
     {
       "test": "starters-07",
       "part": 2,
       "file": "tests/07/listening-2.mp3",
-      "bytes": 4342221,
-      "durationSeconds": 271.33263,
-      "sha256": "057f1f67dd926b243c746757e0053acb399fc7fb4eac24aa0928b5dab61c0d3c",
-      "qa": "SUPPLIED"
+      "bytes": 4644525,
+      "durationSeconds": 290.205,
+      "sha256": "7efea0f2e91dcad1e26a0654ccd03c36c1b24f2dc5dca6f693aeafaf1b98cf3c",
+      "qa": "PASS"
     },
     {
       "test": "starters-07",
       "part": 3,
       "file": "tests/07/listening-3.mp3",
-      "bytes": 4397809,
-      "durationSeconds": 274.794127,
-      "sha256": "e7ab05dbd68bcd72aba09bd8b0bf250485d19889d73ff6f1a21a868c9d25f1ee",
-      "qa": "SUPPLIED"
+      "bytes": 4642605,
+      "durationSeconds": 290.075,
+      "sha256": "b91390231363295fe54c730c7b62953dd2a982dc9277ec80251cd80069ae26ae",
+      "qa": "PASS"
     },
     {
       "test": "starters-07",
       "part": 4,
       "file": "tests/07/listening-4.mp3",
-      "bytes": 5199037,
-      "durationSeconds": 324.876644,
-      "sha256": "a0df23cc96c159b44835e5d3a43695e11c1ac87b1ed47b7e50616ff9b832c583",
-      "qa": "SUPPLIED"
+      "bytes": 6116397,
+      "durationSeconds": 382.18,
+      "sha256": "79f55215c1f084b795ce6cd25837cdeb0a015d58cd41762ad24a919a887dca9a",
+      "qa": "PASS"
     },
     {
       "test": "starters-08",
       "part": 1,
       "file": "tests/08/listening-1.mp3",
-      "bytes": 4691634,
-      "durationSeconds": 293.161882,
-      "sha256": "3774c345aa405d31fcddab6f124f2b663c645ed3f664c6274d323d60254c3b82",
-      "qa": "SUPPLIED"
+      "bytes": 5417901,
+      "durationSeconds": 338.525,
+      "sha256": "76f848847905921a20cf58625c7b84927b4b679420baa3b0bf467cd61f00c7e7",
+      "qa": "PASS"
     },
     {
       "test": "starters-08",
       "part": 2,
       "file": "tests/08/listening-2.mp3",
-      "bytes": 4326338,
-      "durationSeconds": 270.329977,
-      "sha256": "0febd9e75244329ee6781eb1e8d7d2ba137f4857eb8cba59bdf5118c000b8b13",
-      "qa": "SUPPLIED"
+      "bytes": 4659885,
+      "durationSeconds": 291.165,
+      "sha256": "03139702b116e1d15495bd3beeb8e29bc26b71e45238fa29cd72f114fb6b3fb3",
+      "qa": "PASS"
     },
     {
       "test": "starters-08",
       "part": 3,
       "file": "tests/08/listening-3.mp3",
-      "bytes": 4397809,
-      "durationSeconds": 274.793946,
-      "sha256": "e6c00afc5db1b338eda1d44877b431d36bffb002aa6414516330336b1db9bf69",
-      "qa": "SUPPLIED"
+      "bytes": 4666797,
+      "durationSeconds": 291.6,
+      "sha256": "af9d75e682a56fb2e987d1c61428374c0a58c78c708179ed04784fe79c3f236b",
+      "qa": "PASS"
     },
     {
       "test": "starters-08",
       "part": 4,
       "file": "tests/08/listening-4.mp3",
-      "bytes": 5198619,
-      "durationSeconds": 324.833991,
-      "sha256": "63a77c524ec7f14c1d584eb9226c9b0fab8daee2550e742496f34a8900e4176a",
-      "qa": "SUPPLIED"
+      "bytes": 6184365,
+      "durationSeconds": 386.44,
+      "sha256": "8ffac55aa1d89a62d729cf5cb9fe9a200aa69103d079ed93fb65f88f92a1addb",
+      "qa": "PASS"
     },
     {
       "test": "starters-09",
       "part": 1,
       "file": "tests/09/listening-1.mp3",
-      "bytes": 4704173,
-      "durationSeconds": 293.951134,
-      "sha256": "241b94214f535c88a670b4bbcfe72b4c606c48cb6013da45352b4f5ed7b694d6",
-      "qa": "SUPPLIED"
+      "bytes": 5455149,
+      "durationSeconds": 340.86,
+      "sha256": "c9ba705dd77828ca736ca48b9bb1196661858ccc442ad7f2cb86ead6915b2055",
+      "qa": "PASS"
     },
     {
       "test": "starters-09",
       "part": 2,
       "file": "tests/09/listening-2.mp3",
-      "bytes": 4340549,
-      "durationSeconds": 271.225918,
-      "sha256": "88609fc95379f7ed9895eed19dc9fe4c919c5e8f94e705213ade2fdfb79323d5",
-      "qa": "SUPPLIED"
+      "bytes": 4685997,
+      "durationSeconds": 292.795,
+      "sha256": "ba90bd7159d3a716217c921156fcbbf1e29bc6705ac6722cd3bb6e7ea4bbd015",
+      "qa": "PASS"
     },
     {
       "test": "starters-09",
       "part": 3,
       "file": "tests/09/listening-3.mp3",
-      "bytes": 4401153,
-      "durationSeconds": 275.007324,
-      "sha256": "1a174d1b34da0421b00cf0b93fcfedfb29396464ccddf8dcc04b1f9886a757c4",
-      "qa": "SUPPLIED"
+      "bytes": 4623021,
+      "durationSeconds": 288.86,
+      "sha256": "f518343c8083ba8cebd91db4e50645714624d336484bc9670c0c64ee08e77208",
+      "qa": "PASS"
     },
     {
       "test": "starters-09",
       "part": 4,
       "file": "tests/09/listening-4.mp3",
-      "bytes": 5196529,
-      "durationSeconds": 324.705918,
-      "sha256": "c9b718bff506d9550e1db664a669bd6a87bba16adadb4fb63feba1b7a7783bb3",
-      "qa": "SUPPLIED"
+      "bytes": 6100653,
+      "durationSeconds": 381.2,
+      "sha256": "e0d06cf4577a4f603ca62a7f3369df777016181577ec6270f841fcc9fb2238ab",
+      "qa": "PASS"
     },
     {
       "test": "starters-10",
       "part": 1,
       "file": "tests/10/listening-1.mp3",
-      "bytes": 4692470,
-      "durationSeconds": 293.20458,
-      "sha256": "ff6abd03ef27aa7dc9941c5e5e9e08eb119832a264dde3d015d1df9a57b39e14",
-      "qa": "SUPPLIED"
+      "bytes": 5421741,
+      "durationSeconds": 338.77,
+      "sha256": "3bd1f24d1af3943cdf32f1192428961f635a08ba0dde50a45540f9e9115b7752",
+      "qa": "PASS"
     },
     {
       "test": "starters-10",
       "part": 2,
       "file": "tests/10/listening-2.mp3",
-      "bytes": 4349744,
-      "durationSeconds": 271.80195,
-      "sha256": "093452f77e15c8f95606b98e73b0c0b299c0decf96124065e8d9db20aed9136b",
-      "qa": "SUPPLIED"
+      "bytes": 4688685,
+      "durationSeconds": 292.946,
+      "sha256": "80bdb0379666c6f668ac03de06521c6d14301ac5c718263a308e571c74257c78",
+      "qa": "PASS"
     },
     {
       "test": "starters-10",
       "part": 3,
       "file": "tests/10/listening-3.mp3",
-      "bytes": 4416199,
-      "durationSeconds": 275.946009,
-      "sha256": "230eed24b8287777ddb49fa4b12cb2ec4a85a889c1c1ba098fc8198120b005f5",
-      "qa": "SUPPLIED"
+      "bytes": 4721709,
+      "durationSeconds": 295.025,
+      "sha256": "88388798885edb35e3ddb739fe22d20e550fb9b0a7f60e9c0b306924e46ad7ef",
+      "qa": "PASS"
     },
     {
       "test": "starters-10",
       "part": 4,
       "file": "tests/10/listening-4.mp3",
-      "bytes": 5196529,
-      "durationSeconds": 324.727256,
-      "sha256": "35a7bfabce9d04e92b6c0eb81c2413a76864648e5b26dd4e1b306e3affb3e42b",
-      "qa": "SUPPLIED"
+      "bytes": 6083757,
+      "durationSeconds": 380.14,
+      "sha256": "465d74bb84e2690c80a294039c2e74a2eb74e6dce3780a2fd3fc4d1823ebf612",
+      "qa": "PASS"
     },
     {
       "test": "starters-11",
       "part": 1,
       "file": "tests/11/listening-1.mp3",
-      "bytes": 4676588,
-      "durationSeconds": 292.223152,
-      "sha256": "7914f56947d169b19299962fb0de40bec660e10a089640d5edf5e8a0a43a4bf8",
-      "qa": "SUPPLIED"
+      "bytes": 5363757,
+      "durationSeconds": 335.14,
+      "sha256": "def8c975baaa54b758d62329629bbc186653156973fdb9709fad50c5781bbf3a",
+      "qa": "PASS"
     },
     {
       "test": "starters-11",
       "part": 2,
       "file": "tests/11/listening-2.mp3",
-      "bytes": 4349326,
-      "durationSeconds": 271.75932,
-      "sha256": "ea1c31f54ad1a91e13d1587e4883e76b631d184816c985536c70d14dc8785917",
-      "qa": "SUPPLIED"
+      "bytes": 4757037,
+      "durationSeconds": 297.22,
+      "sha256": "e0392ec720a672c57b601239edc758b0d5d197879099e210f6a625a345d40867",
+      "qa": "PASS"
     },
     {
       "test": "starters-11",
       "part": 3,
       "file": "tests/11/listening-3.mp3",
-      "bytes": 4417453,
-      "durationSeconds": 276.010862,
-      "sha256": "af95ea5479b448d9bbb9ef918760b2c9065e93c3731c588fbc2ebb2961f22155",
-      "qa": "SUPPLIED"
+      "bytes": 4599213,
+      "durationSeconds": 287.36,
+      "sha256": "bd0b42fa0b142d94ef8921cde729bf2e1ad260493c49e4072408fae31b05cda2",
+      "qa": "PASS"
     },
     {
       "test": "starters-11",
       "part": 4,
       "file": "tests/11/listening-4.mp3",
-      "bytes": 5195275,
-      "durationSeconds": 324.641973,
-      "sha256": "1eb530d411bae686039db2bae286f14a23641ea5f6cddf969b1a834f9ca26aef",
-      "qa": "SUPPLIED"
+      "bytes": 6188589,
+      "durationSeconds": 386.71,
+      "sha256": "4c6d3fd550fe71adbc371b0c01aae3d59e2e1b7f3146bc1a2125847ff20f1598",
+      "qa": "PASS"
     },
     {
       "test": "starters-12",
       "part": 1,
       "file": "tests/12/listening-1.mp3",
-      "bytes": 4699576,
-      "durationSeconds": 293.652562,
-      "sha256": "c2d180cd14fc29192258af8e0874318dacc5a706b1855f7164af9b7e9fd99897",
-      "qa": "SUPPLIED"
+      "bytes": 5377965,
+      "durationSeconds": 336.045,
+      "sha256": "fbdd93ed467a146e1719fad560c01d593b0e94a40f77bf44bf27c6cb9259b685",
+      "qa": "PASS"
     },
     {
       "test": "starters-12",
       "part": 2,
       "file": "tests/12/listening-2.mp3",
-      "bytes": 4348072,
-      "durationSeconds": 271.674535,
-      "sha256": "c31a8b109eaf6b12fb09413187b5358626c972bec1fff3bd18ad807f944a5b1e",
-      "qa": "SUPPLIED"
+      "bytes": 4748589,
+      "durationSeconds": 296.71,
+      "sha256": "5b394e094c93c74fa731d62e7f15b6cbd1af8d73063fbe71b673df6456fd3ecd",
+      "qa": "PASS"
     },
     {
       "test": "starters-12",
       "part": 3,
       "file": "tests/12/listening-3.mp3",
-      "bytes": 4424141,
-      "durationSeconds": 276.436621,
-      "sha256": "396155c23749fc9881b672560e7d7f0153ac0e78852a7ac36fd1740a1222a729",
-      "qa": "SUPPLIED"
+      "bytes": 4671789,
+      "durationSeconds": 291.905,
+      "sha256": "9c3e3935d48914904c0466a66d74e33c073b0a3a422131ff182c708b25465725",
+      "qa": "PASS"
     },
     {
       "test": "starters-12",
       "part": 4,
       "file": "tests/12/listening-4.mp3",
-      "bytes": 5198619,
-      "durationSeconds": 324.833923,
-      "sha256": "c2d8d89f0fa24ee01ec2fb6065c39442f658eae7401d730ab39f1ed73749df01",
-      "qa": "SUPPLIED"
+      "bytes": 6102957,
+      "durationSeconds": 381.345,
+      "sha256": "506b1c9f640e62ba848a3c28301dc95dd74996ffdbc61015b716919fea265cae",
+      "qa": "PASS"
     },
     {
       "test": "starters-13",
       "part": 1,
       "file": "tests/13/listening-1.mp3",
-      "bytes": 4707517,
-      "durationSeconds": 294.143197,
-      "sha256": "a01b0bc1911b363567026f2c210d775deff3d46f4aeeaf747e5c60e4a63b0a1c",
-      "qa": "SUPPLIED"
+      "bytes": 5417133,
+      "durationSeconds": 338.485,
+      "sha256": "7821ef9d14ba34185a42aa8108e61d115a1cac2a765d9a2bf54acd3a431f2195",
+      "qa": "PASS"
     },
     {
       "test": "starters-13",
       "part": 2,
       "file": "tests/13/listening-2.mp3",
-      "bytes": 4361029,
-      "durationSeconds": 272.484603,
-      "sha256": "c1577793f43a6a40afbd8c5908e0458c51b00a105efec41c0c7b741547e21617",
-      "qa": "SUPPLIED"
+      "bytes": 4746669,
+      "durationSeconds": 296.585,
+      "sha256": "14b962fa96cf3204cfe212a23883fc05947b5a1a906e76e5a75e1fbef3b8df09",
+      "qa": "PASS"
     },
     {
       "test": "starters-13",
       "part": 3,
       "file": "tests/13/listening-3.mp3",
-      "bytes": 4417453,
-      "durationSeconds": 276.031315,
-      "sha256": "60f46690f692b6af0e74872b9b3954c590aab882f04ad1662a2468955650573f",
-      "qa": "SUPPLIED"
+      "bytes": 4703277,
+      "durationSeconds": 293.865,
+      "sha256": "b6560638af31ccc6fba4d899d65849059662ab24246b0051838abe541a4eaba0",
+      "qa": "PASS"
     },
     {
       "test": "starters-13",
       "part": 4,
       "file": "tests/13/listening-4.mp3",
-      "bytes": 5194857,
-      "durationSeconds": 324.620658,
-      "sha256": "e98bbc6c37ea5e15e4acd9b59db945c1fd681a875232207cdc7123cfb3b66faa",
-      "qa": "SUPPLIED"
+      "bytes": 6142509,
+      "durationSeconds": 383.81,
+      "sha256": "df1aaf76fb4ef91174147b0ca9d8260ecbbe70ed06c6a0617d3e6fda83fc4e7d",
+      "qa": "PASS"
     },
     {
       "test": "starters-14",
       "part": 1,
       "file": "tests/14/listening-1.mp3",
-      "bytes": 4715876,
-      "durationSeconds": 294.676531,
-      "sha256": "154c49b8b8cade400cdf72fb9c4b94959d887d88007a82f25ee2f0582ffdc6bd",
-      "qa": "SUPPLIED"
+      "bytes": 5382957,
+      "durationSeconds": 336.345,
+      "sha256": "cad7b539f2d24760494e577d056176b969f70bd16837e64c6d072bfa827240e5",
+      "qa": "PASS"
     },
     {
       "test": "starters-14",
       "part": 2,
       "file": "tests/14/listening-2.mp3",
-      "bytes": 4333025,
-      "durationSeconds": 270.735306,
-      "sha256": "8c29f0d98d6cefdba2b2ecb1faa1d706265491015133effddb6c563f893318ed",
-      "qa": "SUPPLIED"
+      "bytes": 4727469,
+      "durationSeconds": 295.375,
+      "sha256": "4ce131301611bf702b79059cf2b1a6b878d1aee0a96493484c93d6c839028a74",
+      "qa": "PASS"
     },
     {
       "test": "starters-14",
       "part": 3,
       "file": "tests/14/listening-3.mp3",
-      "bytes": 4433336,
-      "durationSeconds": 277.012608,
-      "sha256": "57f4155726793628c528e41cf5d19faff24d574e2abb1dd02ee7391a0c00c238",
-      "qa": "SUPPLIED"
+      "bytes": 4743213,
+      "durationSeconds": 296.375,
+      "sha256": "4b3d495f41560b2c16a58de57b290f586e3378c337d0536de01313be9c68c0d5",
+      "qa": "PASS"
     },
     {
       "test": "starters-14",
       "part": 4,
       "file": "tests/14/listening-4.mp3",
-      "bytes": 5201545,
-      "durationSeconds": 325.025986,
-      "sha256": "be97a569f4165ed1742acc28fb9f937251e1d71484a45330729a8a632a95de68",
-      "qa": "SUPPLIED"
+      "bytes": 6088749,
+      "durationSeconds": 380.46,
+      "sha256": "f0ddfd2d6a080f969b0dfde5b9634ea3454cc9c16df12672e622e553bcae88a7",
+      "qa": "PASS"
     },
     {
       "test": "starters-15",
       "part": 1,
       "file": "tests/15/listening-1.mp3",
-      "bytes": 4658198,
-      "durationSeconds": 291.071202,
-      "sha256": "6296dbbcfd282043abc36e421b63cbb84fc68617fd80a133efa4767ff75d4abe",
-      "qa": "SUPPLIED"
+      "bytes": 5367981,
+      "durationSeconds": 335.42,
+      "sha256": "e89103ba3c4a136f68597583a1049e9ce19c2208bf242d124cf7852333b8b085",
+      "qa": "PASS"
     },
     {
       "test": "starters-15",
       "part": 2,
       "file": "tests/15/listening-2.mp3",
-      "bytes": 4356849,
-      "durationSeconds": 272.228617,
-      "sha256": "17d618418b975958be5f276574797b411c7e0f1adecead60508ad6faf80e0484",
-      "qa": "SUPPLIED"
+      "bytes": 4756269,
+      "durationSeconds": 297.18,
+      "sha256": "67cc9256928f9913f485352b7a2cffe0ddc6c074c51cb2cb77b89bbaaa00bb9c",
+      "qa": "PASS"
     },
     {
       "test": "starters-15",
       "part": 3,
       "file": "tests/15/listening-3.mp3",
-      "bytes": 4407422,
-      "durationSeconds": 275.391338,
-      "sha256": "36dc7a8578d8462a1b0c4d72b47f80a90a49edb4edddefc7a47456bca485b5e2",
-      "qa": "SUPPLIED"
+      "bytes": 4748589,
+      "durationSeconds": 296.69,
+      "sha256": "503f4564c0f3560ff9b879c62b99693b181eb6168c9fcd4597338a94dd010716",
+      "qa": "PASS"
     },
     {
       "test": "starters-15",
       "part": 4,
       "file": "tests/15/listening-4.mp3",
-      "bytes": 5195275,
-      "durationSeconds": 324.64195,
-      "sha256": "a67d53b7054feec44bb87c31b2d7edede2b2e01bfd68064524b0d89a48c7762d",
-      "qa": "SUPPLIED"
+      "bytes": 6188589,
+      "durationSeconds": 386.695,
+      "sha256": "b5dbf435ab49202e153a01385c93a9d6ced9e9cd5fe992cdf4d3759ec37a2a21",
+      "qa": "PASS"
     },
     {
       "test": "starters-16",

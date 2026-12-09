@@ -5,7 +5,7 @@ export const exams = [
     "title": "Learning with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/06/cover.jpg",
     "audio": [
@@ -331,7 +331,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "10"
           },
           {
@@ -397,7 +397,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 What is Ann eating?",
+            "prompt": "What is Tom doing?",
             "answer": "B",
             "choices": [
               "A",
@@ -496,7 +496,7 @@ export const exams = [
     "title": "The Beach with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/07/cover.jpg",
     "audio": [
@@ -818,7 +818,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "11"
           },
           {
@@ -884,7 +884,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 What is Lucy eating?",
+            "prompt": "Where is the hat?",
             "answer": "B",
             "choices": [
               "A",
@@ -983,7 +983,7 @@ export const exams = [
     "title": "Win's Classroom",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/08/cover.jpg",
     "audio": [
@@ -1313,7 +1313,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "13"
           },
           {
@@ -1379,7 +1379,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 Which toy does Ann like best?",
+            "prompt": "What is on the table?",
             "answer": "B",
             "choices": [
               "A",
@@ -1478,7 +1478,7 @@ export const exams = [
     "title": "Making Pictures with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/09/cover.jpg",
     "audio": [
@@ -1808,7 +1808,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "15"
           },
           {
@@ -1874,7 +1874,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 Where is the bag?",
+            "prompt": "What does Ben want to eat?",
             "answer": "C",
             "choices": [
               "A",
@@ -1973,7 +1973,7 @@ export const exams = [
     "title": "Win in the Garden",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/10/cover.jpg",
     "audio": [
@@ -2299,7 +2299,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "14"
           },
           {
@@ -2365,7 +2365,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 Which animal is behind Lucy?",
+            "prompt": "What colour is the hat?",
             "answer": "A",
             "choices": [
               "A",
@@ -2464,7 +2464,7 @@ export const exams = [
     "title": "Reading with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/11/cover.jpg",
     "audio": [
@@ -2798,7 +2798,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "17"
           },
           {
@@ -2864,7 +2864,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 Which animal is in the picture?",
+            "prompt": "What colour is the bag?",
             "answer": "B",
             "choices": [
               "A",
@@ -2963,7 +2963,7 @@ export const exams = [
     "title": "Win and the Train",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/12/cover.jpg",
     "audio": [
@@ -3285,7 +3285,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "19"
           },
           {
@@ -3351,7 +3351,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 What colour is the bag?",
+            "prompt": "Where is the book?",
             "answer": "B",
             "choices": [
               "A",
@@ -3450,7 +3450,7 @@ export const exams = [
     "title": "Swimming with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/13/cover.jpg",
     "audio": [
@@ -3772,7 +3772,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "18"
           },
           {
@@ -3838,7 +3838,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 What colour is the hat?",
+            "prompt": "What does Lucy want to eat?",
             "answer": "B",
             "choices": [
               "A",
@@ -3937,7 +3937,7 @@ export const exams = [
     "title": "A Day in the Park",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/14/cover.jpg",
     "audio": [
@@ -4259,7 +4259,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "20"
           },
           {
@@ -4325,7 +4325,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 Where is the hat?",
+            "prompt": "What does Lucy want to drink?",
             "answer": "C",
             "choices": [
               "A",
@@ -4424,7 +4424,7 @@ export const exams = [
     "title": "Music with Win",
     "level": "Pre A1 Starters",
     "audioMode": "parts",
-    "audioVersion": "20261023-starters-new",
+    "audioVersion": "20261209-starters-06-15-reviewed",
     "version": "2026-10-23-starters-06-15-v1",
     "cover": "tests/15/cover.jpg",
     "audio": [
@@ -4750,7 +4750,7 @@ export const exams = [
           },
           {
             "id": "l2-3",
-            "prompt": "A DAY WITH FRIENDS",
+            "prompt": "Number of children",
             "answer": "19"
           },
           {
@@ -4816,7 +4816,7 @@ export const exams = [
           },
           {
             "id": "l3-5",
-            "prompt": "3 What does Ann want to drink?",
+            "prompt": "What is Kim doing?",
             "answer": "C",
             "choices": [
               "A",
