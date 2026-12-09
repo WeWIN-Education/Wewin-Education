@@ -5,7 +5,7 @@ import {productionRepository} from './repository.mjs';
 import {getExam,validateSubmission,grade} from './scoring.mjs';
 import {GUEST_IDLE_MS,authenticateGuest,guestPhoneHash,issueGuestSession,guestCookie,guestCookieToken,guestTokenHash} from './guest-access.mjs';
 import {assessWriting,writingPart,writingHash,validateReview} from './writing.mjs';
-const COOKIE='wewin_session';
+import {examToken,legacyExamToken,examCookies} from './exam-session.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 export async function passwordHash(password){try{return await encodePassword(password);}catch(error){if(typeof password!=='string'||password.length<3||password.length>128)throw new ApiError(422,error.message);throw error;}}
 export {passwordMatches};
@@ -14,8 +14,6 @@ const safeUser=u=>u?{id:u.id,username:u.username,nickname:u.nickname,role:u.role
 const text=(v,max=160)=>typeof v==='string'?v.trim().slice(0,max):'';
 const requireUser=(u,roles)=>{if(!u)throw new ApiError(401,'Please sign in.');if(roles&&!roles.includes(u.role))throw new ApiError(403,'You do not have access to this feature.');};
 function deadline(value,now){const date=typeof value==='string'&&value.length<=40&&/T.*(?:Z|[+-]\d\d:\d\d)$/.test(value)?new Date(value):null;if(!date||!Number.isFinite(date.getTime())||date.getTime()<=now)throw new ApiError(422,'Choose a due date and time in the future.');return date.toISOString();}
-const tokenFrom=req=>(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';
-function sessionCookie(req,token,clear=false){return `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${clear?0:30*86400}${req.headers['x-forwarded-proto']==='https'||process.env.VERCEL?'; Secure':''}`;}
 async function body(req){if(!String(req.headers['content-type']||'').startsWith('application/json'))throw new ApiError(415,'Send JSON data.');if(Number(req.headers['content-length'])>65536)throw new ApiError(413,'Submission is too large.');try{if(req.body!==undefined)return typeof req.body==='string'?JSON.parse(req.body):req.body;let raw='';for await(const c of req){raw+=c;if(Buffer.byteLength(raw)>65536)throw new ApiError(413,'Submission is too large.');}return JSON.parse(raw||'{}');}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'Invalid request data.');}}
 function csrf(req){const host=req.headers['x-forwarded-host']||req.headers.host;try{if(!req.headers.origin||new URL(req.headers.origin).host!==host)throw new Error();}catch{throw new ApiError(403,'Submit this request from the WeWIN website.');}}
 export function createPlatformHandler({getRepository=productionRepository,ai=assessWriting,leadSecret=()=>process.env.LEAD_GATE_SECRET,now=()=>Date.now()}={}){
@@ -23,7 +21,7 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
   const send=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(value));};
   try{
    const url=new URL(req.url,'https://wewin.example');const resource=url.searchParams.get('resource')||'session';const id=url.searchParams.get('id');const repo=await getRepository();
-   let user=null;const token=tokenFrom(req);if(repo&&token&&/^[a-f0-9]{64}$/.test(token))user=await repo.session(hash(token));
+   let user=null;const token=examToken(req);if(repo&&token)user=await repo.session(hash(token));
    const leadKey=typeof leadSecret==='function'?leadSecret():leadSecret;
    const guestAccess=await authenticateGuest(repo,req.headers.cookie,leadKey,now());
    let guest=guestAccess.guest;
@@ -44,15 +42,22 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
      if(!record||!await passwordMatches(input.password,record.password_hash))throw new ApiError(401,'Incorrect username or password.');
      if(new Date(record.expires_at).getTime()<=now())throw new ApiError(401,'Your 24-hour guest access has expired. Please register again.','GUEST_ACCESS_EXPIRED');
      const issued=await issueGuestSession(repo,record,leadKey,now());
-     res.setHeader('Set-Cookie',[sessionCookie(req,'',true),guestCookie(req,issued.token,issued.expiresAt,now())]);
+     res.setHeader('Set-Cookie',[...examCookies(req),guestCookie(req,issued.token,issued.expiresAt,now())]);
      return send(200,{user:null,registered:true,accessType:'guest',guest:issued.guest});
     }
     const valid=await passwordMatches(input.password,found?.password_hash||'');if(!found?.active||!valid)throw new ApiError(401,'Incorrect username or password.');
-    const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),found.id);res.setHeader('Set-Cookie',[sessionCookie(req,value),guestCookie(req)]);return send(200,{user:safeUser(found)});
+    const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),found.id);res.setHeader('Set-Cookie',[...examCookies(req,value),guestCookie(req)]);return send(200,{user:safeUser(found)});
    }
-   if(resource==='logout'&&req.method==='POST'){if(token)await repo.endSession(hash(token));const guestToken=guestCookieToken(req.headers.cookie);if(guestToken)await repo.endGuestSession(guestTokenHash(guestToken));res.setHeader('Set-Cookie',[sessionCookie(req,'',true),guestCookie(req)]);return send(200,{ok:true});}
+   if(resource==='logout'&&req.method==='POST'){
+    const tokens=new Set([token,legacyExamToken(req)].filter(Boolean));
+    for(const active of tokens)await repo.endSession(hash(active));
+    const guestToken=guestCookieToken(req.headers.cookie);
+    if(guestToken)await repo.endGuestSession(guestTokenHash(guestToken));
+    res.setHeader('Set-Cookie',[...examCookies(req),guestCookie(req)]);
+    return send(200,{ok:true});
+   }
    if(resource==='password'&&req.method==='POST'){
-    requireUser(user);if(!await passwordMatches(input.currentPassword,user.password_hash))throw new ApiError(401,'Current password is incorrect.');await repo.changeUser(user.id,{passwordHash:await passwordHash(input.password),mustChange:false});const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),user.id);res.setHeader('Set-Cookie',sessionCookie(req,value));return send(200,{ok:true,user:safeUser({...user,must_change_password:false})});
+    requireUser(user);if(!await passwordMatches(input.currentPassword,user.password_hash))throw new ApiError(401,'Current password is incorrect.');await repo.changeUser(user.id,{passwordHash:await passwordHash(input.password),mustChange:false});const value=randomBytes(32).toString('hex');await repo.newSession(hash(value),user.id);res.setHeader('Set-Cookie',examCookies(req,value));return send(200,{ok:true,user:safeUser({...user,must_change_password:false})});
    }
    const publicResource=resource==='leaderboard';
    if(!user&&!guest&&guestAccess.reason&&!publicResource)throw new ApiError(401,guestAccess.reason==='expired'?'Your 24-hour guest access has expired. Please register again.':'Your guest session has expired. Sign in with your registered phone number.','GUEST_'+(guestAccess.reason==='expired'?'ACCESS_EXPIRED':'SESSION_EXPIRED'));

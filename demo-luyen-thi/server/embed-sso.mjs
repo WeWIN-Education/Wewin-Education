@@ -3,7 +3,7 @@ import {productionRepository} from './repository.mjs';
 
 export const EMBED_SSO_TTL_MS=90_000;
 const PRODUCT='exam';
-const COOKIE='wewin_session';
+import {examCookies} from './exam-session.mjs';
 
 function signPayload(payload,secret){
  return createHmac('sha256',secret).update(payload).digest('base64url');
@@ -48,12 +48,6 @@ export function verifyEmbedSsoToken(token,expectedProduct,secret,now=Date.now())
 }
 
 function hash(value){return createHash('sha256').update(value).digest('hex');}
-
-/** exam.wewin.edu.vn is same-site with admin.wewin.edu.vn → Lax works in iframe. */
-function sessionCookie(req,token,{clear=false}={}){
- const secure=req.headers['x-forwarded-proto']==='https'||process.env.VERCEL;
- return `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${clear?0:30*86400}${secure?'; Secure':''}`;
-}
 
 function publicOrigin(req){
  const fromEnv=process.env.PUBLIC_APP_ORIGIN?.trim()||process.env.EXAM_PUBLIC_SITE_URL?.trim();
@@ -132,7 +126,7 @@ export async function consumeEmbedSso(req,res){
 
   const value=randomBytes(32).toString('hex');
   await repo.newSession(hash(value),admin.id);
-  res.setHeader('Set-Cookie',sessionCookie(req,value));
+  res.setHeader('Set-Cookie',examCookies(req,value));
   return redirect(resolveNext(req,origin,okLanding));
  }catch(error){
   console.error('[hub/embed-sso-consume]',error);

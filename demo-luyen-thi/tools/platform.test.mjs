@@ -30,6 +30,23 @@ test('real Postgres semantics: auth, permissions, atomic first ranking, idempote
   const password=await passwordHash('Temporary-12345');const admin=await repo.createUser({username:'admin',nickname:'Admin',role:'admin',passwordHash:password,mustChange:false});const student=await repo.createUser({username:'student',nickname:'Learner A',role:'student',passwordHash:password,mustChange:false});const other=await repo.createUser({username:'other',nickname:'Learner B',role:'student',passwordHash:password,mustChange:false});const teacher=await repo.createUser({username:'teacher',nickname:'Teacher',role:'teacher',passwordHash:password,mustChange:false});const outsider=await repo.createUser({username:'outsider',nickname:'Outside',role:'teacher',passwordHash:password,mustChange:false});
   const login=async username=>(await request('login',{data:{username,password:'Temporary-12345'}})).cookie;
   const cookies={student:await login('student'),other:await login('other'),teacher:await login('teacher'),outsider:await login('outsider'),admin:await login('admin')};
+  const panelCookie='wewin_session=panel.payload.signature';
+  const examCookie=(await login('student'));
+  assert.match(examCookie,/^wewin_exam_session=[a-f0-9]{64}$/);
+  const legacyCookie=examCookie.replace('wewin_exam_session=','wewin_session=');
+  for(const token of [examCookie,legacyCookie]){
+   for(const cookie of [panelCookie+'; '+token,token+'; '+panelCookie]){
+    assert.equal((await request('session',{cookie})).body.user.id,student.id);
+   }
+  }
+  assert.equal((await request('session',{cookie:panelCookie})).body.registered,false);
+  const switched=await request('login',{cookie:panelCookie+'; '+legacyCookie,data:{username:'other',password:'Temporary-12345'}});
+  const mixed=legacyCookie+'; '+panelCookie+'; '+switched.cookie;
+  assert.equal((await request('session',{cookie:mixed})).body.user.id,other.id);
+  assert.equal((await request('logout',{cookie:mixed,data:{}})).status,200);
+  assert.equal((await request('session',{cookie:mixed})).body.registered,false);
+  assert.equal((await request('session',{cookie:legacyCookie})).body.registered,false);
+  assert.equal((await request('session',{cookie:panelCookie+'; '+await login('student')})).body.user.id,student.id);
   assert.equal((await request('login',{data:{username:'student',password:'bad'}})).status,401);
   const defaultAccount=await request('users',{cookie:cookies.admin,data:{username:'default.student',nickname:'Default learner',role:'student'}});assert.equal(defaultAccount.status,201);
   const defaultLogin=await request('login',{data:{username:'default.student',password:'123'}});assert.equal(defaultLogin.status,200);assert.equal(defaultLogin.body.user.mustChangePassword,false);
