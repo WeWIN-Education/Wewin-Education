@@ -25,6 +25,21 @@ export function normalizeClassNameKey(name){
  return formatClassName(name).toLowerCase();
 }
 
+export function normalizePersonName(value){
+ return cleanText(value,100).toLocaleLowerCase('vi');
+}
+
+function normalizePersonLoose(value){
+ return normalizePersonName(value).replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
+}
+
+function suggestTeacherUsername(name){
+ const cleaned=cleanText(name,100).replace(/^(?:mr|ms|mrs|miss|thầy|cô)\.?\s+/i,'').trim();
+ const parts=cleaned.split(/\s+/).filter(Boolean);
+ const picked=parts.length>=2?parts.slice(-2):parts;
+ return picked.join('').toLocaleLowerCase('vi').normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/đ/g,'d').replace(/[^a-z0-9]/g,'');
+}
+
 function configuredSecret(secretOverride){
  const raw=typeof secretOverride==='function'?secretOverride():(secretOverride??process.env.ROSTER_SYNC_SECRET);
  const value=typeof raw==='string'?raw.trim():'';
@@ -171,6 +186,51 @@ export function normalizeRosterInput(payload){
   return {error:{status:422,code:'EMPTY_ROSTER',message:'No valid student/class rows were found in the roster payload.'}};
  }
 
+ const staffRows=[];
+ if(Array.isArray(payload.staffRows)){
+  if(payload.staffRows.length>MAX_ROWS){
+   return {error:{status:422,code:'TOO_MANY_STAFF_ROWS',message:`Staff payload exceeds maximum of ${MAX_ROWS} rows.`}};
+  }
+  const seenStaffClass=new Set();
+  for(let i=0;i<payload.staffRows.length;i++){
+   const row=payload.staffRows[i];
+   if(!row||typeof row!=='object')continue;
+   const rowNumber=Number.isInteger(row.rowNumber)?row.rowNumber:i+2;
+   const rawCode=String(row.classCode??'').trim();
+   if(!rawCode)continue;
+   const fields=[
+    ['classCode',rawCode],
+    ['className',String(row.className??'').trim()],
+    ['teacher1',String(row.teacher1??'').trim()],
+    ['teacher2',String(row.teacher2??'').trim()],
+    ['assistant1',String(row.assistant1??'').trim()],
+    ['assistant2',String(row.assistant2??'').trim()],
+   ];
+   for(const [field,val] of fields){
+    if(val&&FORMULA_ERROR_RE.test(val)){
+     return {
+      error:{
+       status:422,
+       code:'FORMULA_ERROR_DETECTED',
+       message:`Sheet formula error "${val}" detected in CL row ${rowNumber} (${field}). Sync aborted.`,
+      },
+     };
+    }
+   }
+   const classCode=rawCode.toUpperCase();
+   if(!CLASS_CODE_RE.test(classCode))continue;
+   if(seenStaffClass.has(classCode))continue;
+   seenStaffClass.add(classCode);
+   staffRows.push({
+    rowNumber,
+    classCode,
+    className:formatClassName(row.className||''),
+    teachers:[cleanText(row.teacher1,100),cleanText(row.teacher2,100)].filter(Boolean),
+    assistants:[cleanText(row.assistant1,100),cleanText(row.assistant2,100)].filter(Boolean),
+   });
+  }
+ }
+
  return {
   data:{
    triggerSource,
@@ -182,6 +242,7 @@ export function normalizeRosterInput(payload){
    validRows,
    classesByCode,
    studentsByUsername,
+   staffRows,
    invalidRows,
    conflictingClassCodes,
   },
@@ -351,6 +412,177 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
  const emptiedClassIds=new Set(enrollmentsToRemove.map(e=>e.class_id));
  const activeManagedClassesEmptied=managedClassesEmptied.filter(c=>emptiedClassIds.has(c.id));
 
+ // Class staff (lead teacher, co-teachers, teaching assistants) sync from tab CL
+ const classStaffToUpdate=[];
+ const missingStaffMap=new Map();
+ const ambiguousStaff=[];
+ const seenAmbiguous=new Set();
+
+ if(normalized.staffRows?.length){
+  const activeByExact=new Map();
+  const activeByLoose=new Map();
+  const activeByUsername=new Map();
+  const inactiveByExact=new Map();
+  const inactiveByLoose=new Map();
+  const addIndex=(map,key,user)=>{if(!key)return;const arr=map.get(key)||[];arr.push(user);map.set(key,arr);};
+
+  for(const user of snapshot.users){
+   if(user.role!=='teacher')continue;
+   const exact=normalizePersonName(user.nickname);
+   const loose=normalizePersonLoose(user.nickname);
+   if(user.active){
+    addIndex(activeByExact,exact,user);
+    addIndex(activeByLoose,loose,user);
+    activeByUsername.set(String(user.username||'').toLowerCase(),user);
+   }else{
+    if(exact&&!inactiveByExact.has(exact))inactiveByExact.set(exact,user);
+    if(loose&&!inactiveByLoose.has(loose))inactiveByLoose.set(loose,user);
+   }
+  }
+
+  const allActiveExamClassesByCode=new Map();
+  for(const cls of snapshot.classes){
+   if(cls.class_code&&!cls.archived_at){
+    allActiveExamClassesByCode.set(String(cls.class_code).trim().toUpperCase(),cls.id);
+   }
+  }
+  for(const [code,id] of classIdByCode)allActiveExamClassesByCode.set(code,id);
+
+  const currentStaffByClass=new Map();
+  for(const row of snapshot.classStaff||[]){
+   const list=currentStaffByClass.get(row.class_id)||[];
+   list.push({user_id:row.user_id,role:row.role});
+   currentStaffByClass.set(row.class_id,list);
+  }
+
+  const resolveStaffMember=(rawName)=>{
+   const exact=normalizePersonName(rawName);
+   const loose=normalizePersonLoose(rawName);
+   const exactMatches=activeByExact.get(exact)||[];
+   if(exactMatches.length===1)return {status:'found',user:exactMatches[0]};
+   if(exactMatches.length>1)return {status:'ambiguous',candidates:exactMatches};
+   const looseMatches=activeByLoose.get(loose)||[];
+   if(looseMatches.length===1)return {status:'found',user:looseMatches[0]};
+   if(looseMatches.length>1)return {status:'ambiguous',candidates:looseMatches};
+   const byUsername=activeByUsername.get(rawName.trim().toLowerCase());
+   if(byUsername)return {status:'found',user:byUsername};
+   const inactive=inactiveByExact.get(exact)||inactiveByLoose.get(loose);
+   if(inactive)return {status:'inactive',user:inactive};
+   return {status:'missing'};
+  };
+
+  const recordMissing=(rawName,roleLabel,classLabel,reason)=>{
+   const key=normalizePersonName(rawName);
+   let entry=missingStaffMap.get(key);
+   if(!entry){
+    entry={name:rawName,suggestedUsername:suggestTeacherUsername(rawName),roles:new Set(),classes:new Set(),reason};
+    missingStaffMap.set(key,entry);
+   }
+   entry.roles.add(roleLabel);
+   entry.classes.add(classLabel);
+   if(reason==='INACTIVE_ACCOUNT')entry.reason=reason;
+  };
+
+  const canonicalStaffKey=(teacherId,members)=>{
+   const filtered=members.filter(m=>m.user_id&&m.user_id!==teacherId).map(m=>`${m.user_id}:${m.role}`).sort();
+   return `${teacherId||''}|${filtered.join(',')}`;
+  };
+
+  for(const row of normalized.staffRows){
+   const classId=allActiveExamClassesByCode.get(row.classCode);
+   if(!classId)continue; // Ignore non-Exam classes (IELTS, Kids, etc.)
+
+   const meta=classMetaById.get(classId);
+   const classLabel=`${row.classCode} (${meta?.name||row.className||row.classCode})`;
+
+   const seenTeacherNames=new Set();
+   const uniqueTeachers=[];
+   for(const name of row.teachers){
+    const key=normalizePersonName(name);
+    if(!key||seenTeacherNames.has(key))continue;
+    seenTeacherNames.add(key);
+    uniqueTeachers.push(name);
+   }
+
+   const seenAssistantNames=new Set();
+   const uniqueAssistants=[];
+   for(const name of row.assistants){
+    const key=normalizePersonName(name);
+    if(!key||seenTeacherNames.has(key)||seenAssistantNames.has(key))continue; // Teacher takes priority over TA in same class
+    seenAssistantNames.add(key);
+    uniqueAssistants.push(name);
+   }
+
+   if(!uniqueTeachers.length&&!uniqueAssistants.length)continue;
+
+   const resolvedTeachers=[];
+   const resolvedTeacherIds=new Set();
+   const resolvedAssistants=[];
+   const resolvedAssistantIds=new Set();
+
+   for(const name of uniqueTeachers){
+    const res=resolveStaffMember(name);
+    if(res.status==='found'){
+     if(!resolvedTeacherIds.has(res.user.id)){resolvedTeacherIds.add(res.user.id);resolvedTeachers.push(res.user);}
+    }else if(res.status==='ambiguous'){
+     const k=normalizePersonName(name);
+     if(!seenAmbiguous.has(k)){seenAmbiguous.add(k);ambiguousStaff.push({name,classLabel,usernames:res.candidates.map(u=>u.username.toUpperCase())});}
+    }else{
+     recordMissing(name,'Giáo viên',classLabel,res.status==='inactive'?'INACTIVE_ACCOUNT':'NOT_FOUND');
+    }
+   }
+
+   for(const name of uniqueAssistants){
+    const res=resolveStaffMember(name);
+    if(res.status==='found'){
+     if(!resolvedTeacherIds.has(res.user.id)&&!resolvedAssistantIds.has(res.user.id)){
+      resolvedAssistantIds.add(res.user.id);
+      resolvedAssistants.push(res.user);
+     }
+    }else if(res.status==='ambiguous'){
+     const k=normalizePersonName(name);
+     if(!seenAmbiguous.has(k)){seenAmbiguous.add(k);ambiguousStaff.push({name,classLabel,usernames:res.candidates.map(u=>u.username.toUpperCase())});}
+    }else{
+     recordMissing(name,'Trợ giảng',classLabel,res.status==='inactive'?'INACTIVE_ACCOUNT':'NOT_FOUND');
+    }
+   }
+
+   // Safety: if nobody listed in CL for this class has an account yet, keep existing web staffing untouched
+   if(!resolvedTeachers.length&&!resolvedAssistants.length)continue;
+
+   const desiredTeacherId=resolvedTeachers[0]?.id||null;
+   const desiredMembers=[
+    ...resolvedTeachers.slice(1).map(u=>({user_id:u.id,role:'teacher'})),
+    ...resolvedAssistants.map(u=>({user_id:u.id,role:'assistant'})),
+   ];
+
+   const existingClass=existingClassById.get(classId);
+   const currentTeacherId=existingClass?.teacher_id||null;
+   const currentMembers=currentStaffByClass.get(classId)||[];
+
+   if(canonicalStaffKey(currentTeacherId,currentMembers)!==canonicalStaffKey(desiredTeacherId,desiredMembers)){
+    classStaffToUpdate.push({
+     class_id:classId,
+     classCode:row.classCode,
+     className:meta?.name||row.className||row.classCode,
+     teacher_id:desiredTeacherId,
+     members:desiredMembers,
+     leadTeacher:resolvedTeachers[0]?.nickname||'',
+     coTeachers:resolvedTeachers.slice(1).map(u=>u.nickname),
+     assistants:resolvedAssistants.map(u=>u.nickname),
+    });
+   }
+  }
+ }
+
+ const missingStaff=[...missingStaffMap.values()].map(item=>({
+  name:item.name,
+  suggestedUsername:item.suggestedUsername,
+  roles:[...item.roles],
+  classes:[...item.classes],
+  reason:item.reason,
+ }));
+
  const deactivationRatio=activeManagedStudentsBefore>0?studentsToDeactivate.length/activeManagedStudentsBefore:0;
  const unenrollRatio=currentManagedEnrollments.size>0?enrollmentsToRemove.length/currentManagedEnrollments.size:0;
 
@@ -376,7 +608,8 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
   studentsToUpdate.length||
   studentsToDeactivate.length||
   enrollmentsToAdd.length||
-  enrollmentsToRemove.length
+  enrollmentsToRemove.length||
+  classStaffToUpdate.length
  );
 
  const formatEnrollment=pair=>{
@@ -409,6 +642,9 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
   enrollmentsAdded:enrollmentsToAdd.length,
   enrollmentsRemoved:enrollmentsToRemove.length,
   roleConflicts:roleConflicts.length,
+  classStaffUpdated:classStaffToUpdate.length,
+  missingStaff:missingStaff.length,
+  ambiguousStaff:ambiguousStaff.length,
  };
 
  const details={
@@ -423,12 +659,21 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
   studentsDeactivated:studentsToDeactivate.slice(0,DETAIL_LIMIT).map(s=>({username:s.username.toUpperCase(),nickname:s.nickname})),
   enrollmentsAdded:enrollmentsToAdd.slice(0,DETAIL_LIMIT).map(formatEnrollment),
   enrollmentsRemoved:enrollmentsToRemove.slice(0,DETAIL_LIMIT).map(formatEnrollment),
+  classStaffUpdated:classStaffToUpdate.slice(0,DETAIL_LIMIT).map(c=>({
+   classCode:c.classCode,
+   className:c.className,
+   leadTeacher:c.leadTeacher,
+   coTeachers:c.coTeachers,
+   assistants:c.assistants,
+  })),
  };
 
  const warnings={
   invalidRows:normalized.invalidRows.slice(0,DETAIL_LIMIT),
   conflictingClassCodes:normalized.conflictingClassCodes.slice(0,DETAIL_LIMIT),
   roleConflicts:roleConflicts.slice(0,DETAIL_LIMIT),
+  missingStaff:missingStaff.slice(0,DETAIL_LIMIT),
+  ambiguousStaff:ambiguousStaff.slice(0,DETAIL_LIMIT),
  };
 
  return {
@@ -441,6 +686,7 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
    studentsToDeactivate,
    enrollmentsToAdd,
    enrollmentsToRemove,
+   classStaffToUpdate,
   },
   hasChanges,
   safetyBlocked,

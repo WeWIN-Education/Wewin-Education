@@ -108,12 +108,13 @@ export class Repository{
  async rosterSnapshot(){
   await this.ensureClassStaff();
   await this.ensureRosterSync();
-  const [classes,users,enrollments]=await Promise.all([
+  const [classes,users,enrollments,classStaff]=await Promise.all([
    this.q('SELECT id,name,class_code,teacher_id,archived_at FROM practice_classes ORDER BY created_at,id'),
    this.q('SELECT id,username,nickname,role,active,must_change_password FROM practice_users ORDER BY created_at,id'),
    this.q('SELECT class_id,student_id FROM practice_enrollments'),
+   this.q('SELECT class_id,user_id,role FROM practice_class_staff'),
   ]);
-  return {classes,users,enrollments};
+  return {classes,users,enrollments,classStaff};
  }
  async applyRosterSyncPlan(plan,run){
   await this.ensureClassStaff();
@@ -165,6 +166,24 @@ export class Repository{
     'INSERT INTO practice_enrollments(class_id,student_id) SELECT v.class_id,v.student_id FROM jsonb_to_recordset($1::jsonb) AS v(class_id uuid,student_id uuid) ON CONFLICT DO NOTHING',
     [JSON.stringify(plan.enrollmentsToAdd)],
    ]);
+  }
+  if(plan.classStaffToUpdate?.length){
+   const classIds=plan.classStaffToUpdate.map(c=>c.class_id);
+   statements.push([
+    'UPDATE practice_classes c SET teacher_id=v.teacher_id FROM jsonb_to_recordset($1::jsonb) AS v(class_id uuid,teacher_id uuid) WHERE c.id=v.class_id',
+    [JSON.stringify(plan.classStaffToUpdate.map(c=>({class_id:c.class_id,teacher_id:c.teacher_id})))],
+   ]);
+   statements.push([
+    'DELETE FROM practice_class_staff WHERE class_id=ANY($1::uuid[])',
+    [classIds],
+   ]);
+   const staffMembers=plan.classStaffToUpdate.flatMap(c=>c.members.map(m=>({class_id:c.class_id,user_id:m.user_id,role:m.role})));
+   if(staffMembers.length){
+    statements.push([
+     'INSERT INTO practice_class_staff(class_id,user_id,role) SELECT v.class_id,v.user_id,v.role FROM jsonb_to_recordset($1::jsonb) AS v(class_id uuid,user_id uuid,role text) ON CONFLICT(class_id,user_id) DO UPDATE SET role=excluded.role',
+     [JSON.stringify(staffMembers)],
+    ]);
+   }
   }
   if(run){
    statements.push([

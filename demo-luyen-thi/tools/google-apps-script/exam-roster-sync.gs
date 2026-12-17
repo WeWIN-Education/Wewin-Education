@@ -9,6 +9,7 @@
  *
  * Cấu hình tùy chọn trong Script Properties:
  *   SHEET_TAB_NAME          = Tài khoản EXAM
+ *   STAFF_TAB_NAME          = CL
  *   ALERT_EMAIL             = it@wewin.edu.vn
  *   NOTIFY_ON_NO_CHANGES    = false   (mặc định false: chỉ gửi email khi có thay đổi hoặc lỗi)
  *
@@ -19,10 +20,13 @@
 
 var EXAM_SYNC_DEFAULTS_ = {
   TAB_NAME: 'Tài khoản EXAM',
+  STAFF_TAB_NAME: 'CL',
   LOG_TAB_NAME: '_ExamSyncLog',
   ALERT_EMAIL: 'it@wewin.edu.vn',
   SYNC_URL: 'https://exam.wewin.edu.vn/api/hub/roster-sync',
   EXPECTED_HEADERS: ['tên học viên', 'tên lớp', 'mã học viên', 'mã lớp'],
+  EXPECTED_STAFF_HEADERS: ['id', 'tên lớp', 'giáo viên 1', 'giáo viên 2', 'ta assistant 1', 'ta assistant 2'],
+  STAFF_CLASS_CODE_RE: /^[A-Z]{2,}[0-9][A-Z0-9_-]*$/i,
   FORMULA_ERROR_RE: /^(?:#(?:REF!|N\/A|VALUE!|NAME\?|ERROR!|DIV\/0!|NUM!|NULL!)|loading\.\.\.)$/i,
 };
 
@@ -143,6 +147,7 @@ function getExamSyncConfig_() {
   var xvntId = (props.getProperty('SHEET_XVNT_ID') || '').trim();
   var ntlId = (props.getProperty('SHEET_NTL_ID') || '').trim();
   var tabName = (props.getProperty('SHEET_TAB_NAME') || EXAM_SYNC_DEFAULTS_.TAB_NAME).trim();
+  var staffTabName = (props.getProperty('STAFF_TAB_NAME') || EXAM_SYNC_DEFAULTS_.STAFF_TAB_NAME).trim();
   var alertEmail = (props.getProperty('ALERT_EMAIL') || EXAM_SYNC_DEFAULTS_.ALERT_EMAIL).trim();
   var notifyNoChanges = String(props.getProperty('NOTIFY_ON_NO_CHANGES') || 'false').toLowerCase() === 'true';
 
@@ -158,6 +163,7 @@ function getExamSyncConfig_() {
     xvntId: xvntId,
     ntlId: ntlId,
     tabName: tabName,
+    staffTabName: staffTabName,
     alertEmail: alertEmail,
     notifyNoChanges: notifyNoChanges,
   };
@@ -247,6 +253,85 @@ function readBranchSheet_(branchKey, spreadsheetId, tabName) {
   return rows;
 }
 
+function readStaffSheet_(spreadsheetId, tabName) {
+  if (!tabName) return [];
+  var ss = SpreadsheetApp.openById(spreadsheetId);
+  var sheet = ss.getSheetByName(tabName);
+  if (!sheet) {
+    throw new Error('Không tìm thấy tab phân công giáo viên "' + tabName + '" trong file ' + ss.getName() + '.');
+  }
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    throw new Error('Tab "' + tabName + '" chưa có dữ liệu (có thể IMPORTRANGE chưa tải xong).');
+  }
+
+  var values = sheet.getRange(1, 1, lastRow, 6).getDisplayValues();
+  var firstCell = String(values[0][0] || '').trim();
+  if (EXAM_SYNC_DEFAULTS_.FORMULA_ERROR_RE.test(firstCell)) {
+    throw new Error('Tab "' + tabName + '" đang bị lỗi công thức / chưa tải xong IMPORTRANGE ("' + firstCell + '"). Đã hủy đồng bộ.');
+  }
+
+  var header = values[0].map(normalizeHeader_);
+  for (var col = 0; col < EXAM_SYNC_DEFAULTS_.EXPECTED_STAFF_HEADERS.length; col++) {
+    if (header[col] !== EXAM_SYNC_DEFAULTS_.EXPECTED_STAFF_HEADERS[col]) {
+      throw new Error(
+        'Sai tiêu đề cột ' +
+          String.fromCharCode(65 + col) +
+          ' ở tab "' +
+          tabName +
+          '": mong đợi "' +
+          EXAM_SYNC_DEFAULTS_.EXPECTED_STAFF_HEADERS[col] +
+          '", thực tế "' +
+          header[col] +
+          '".'
+      );
+    }
+  }
+
+  var staffRows = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var classCode = String(row[0] || '').trim();
+    if (!classCode || !EXAM_SYNC_DEFAULTS_.STAFF_CLASS_CODE_RE.test(classCode)) continue;
+
+    var className = String(row[1] || '').trim();
+    var teacher1 = String(row[2] || '').trim();
+    var teacher2 = String(row[3] || '').trim();
+    var assistant1 = String(row[4] || '').trim();
+    var assistant2 = String(row[5] || '').trim();
+
+    var fields = [classCode, className, teacher1, teacher2, assistant1, assistant2];
+    for (var f = 0; f < fields.length; f++) {
+      if (fields[f] && EXAM_SYNC_DEFAULTS_.FORMULA_ERROR_RE.test(fields[f])) {
+        throw new Error(
+          'Phát hiện lỗi công thức "' +
+            fields[f] +
+            '" tại tab "' +
+            tabName +
+            '", dòng ' +
+            (r + 1) +
+            ' (cột ' +
+            String.fromCharCode(65 + f) +
+            '). Đã hủy đồng bộ.'
+        );
+      }
+    }
+
+    staffRows.push({
+      rowNumber: r + 1,
+      classCode: classCode,
+      className: className,
+      teacher1: teacher1,
+      teacher2: teacher2,
+      assistant1: assistant1,
+      assistant2: assistant2,
+    });
+  }
+
+  return staffRows;
+}
+
 function executeExamRosterSync_(options) {
   var config;
   var actor = '';
@@ -259,6 +344,7 @@ function executeExamRosterSync_(options) {
     var xvntRows = readBranchSheet_('xvnt', config.xvntId, config.tabName);
     var ntlRows = readBranchSheet_('ntl', config.ntlId, config.tabName);
     var allRows = xvntRows.concat(ntlRows);
+    var staffRows = readStaffSheet_(config.xvntId, config.staffTabName);
 
     var payload = {
       triggerSource: options.triggerSource,
@@ -267,6 +353,7 @@ function executeExamRosterSync_(options) {
       actor: actor,
       sources: ['xvnt', 'ntl'],
       rows: allRows,
+      staffRows: staffRows,
     };
 
     var response = UrlFetchApp.fetch(config.url, {
@@ -295,7 +382,9 @@ function executeExamRosterSync_(options) {
       (data.warnings &&
         ((data.warnings.invalidRows && data.warnings.invalidRows.length > 0) ||
           (data.warnings.conflictingClassCodes && data.warnings.conflictingClassCodes.length > 0) ||
-          (data.warnings.roleConflicts && data.warnings.roleConflicts.length > 0))) ||
+          (data.warnings.roleConflicts && data.warnings.roleConflicts.length > 0) ||
+          (data.warnings.missingStaff && data.warnings.missingStaff.length > 0) ||
+          (data.warnings.ambiguousStaff && data.warnings.ambiguousStaff.length > 0))) ||
       false;
 
     var shouldEmail =
@@ -382,12 +471,34 @@ function formatSyncReport_(data, options, httpCode) {
   lines.push('- Học viên tạo mới (mật khẩu 123): ' + (c.studentsCreated || 0));
   lines.push('- Học viên cập nhật tên: ' + (c.studentsUpdatedNickname || 0) + ' · Mở lại tài khoản: ' + (c.studentsReactivated || 0) + ' · Khóa tài khoản (nghỉ): ' + (c.studentsDeactivated || 0));
   lines.push('- Ghi danh vào lớp: +' + (c.enrollmentsAdded || 0) + ' / gỡ khỏi lớp: -' + (c.enrollmentsRemoved || 0));
+  lines.push('- Phân công Giáo viên / Trợ giảng: cập nhật ' + (c.classStaffUpdated || 0) + ' lớp' + (c.missingStaff ? ' · Chưa có tài khoản trên web: ' + c.missingStaff + ' người' : ''));
   if (c.managedClassesEmptied) {
     lines.push('- Lớp có mã nhưng không còn trên Sheet (đã rút HV, giữ lớp): ' + c.managedClassesEmptied);
   }
   if (c.unmatchedWebClassesWithoutCode) {
     lines.push('- Lớp trên web chưa có mã lớp & không trùng tên Sheet (giữ nguyên): ' + c.unmatchedWebClassesWithoutCode);
   }
+
+  appendListSection_(lines, 'CẦN TẠO TÀI KHOẢN GIÁO VIÊN / TRỢ GIẢNG TRÊN WEB', w.missingStaff, function (x) {
+    var roleText = (x.roles || []).join(' & ');
+    var note =
+      x.reason === 'INACTIVE_ACCOUNT'
+        ? 'tài khoản đang bị khóa, cần mở lại'
+        : x.suggestedUsername
+          ? 'gợi ý tên đăng nhập: ' + x.suggestedUsername + ', mật khẩu: 123'
+          : 'cần tạo tài khoản giáo viên';
+    return x.name + ' (' + roleText + ') — ' + note + ' · Lớp: ' + (x.classes || []).join(', ');
+  });
+  appendListSection_(lines, 'CẢNH BÁO — Trùng họ tên tài khoản giáo viên trên web', w.ambiguousStaff, function (x) {
+    return x.name + ' (' + x.classLabel + ') trùng giữa các tài khoản: ' + (x.usernames || []).join(', ');
+  });
+  appendListSection_(lines, 'Lớp được cập nhật phân công Giáo viên / Trợ giảng', d.classStaffUpdated, function (x) {
+    var parts = [];
+    if (x.leadTeacher) parts.push('GV chính: ' + x.leadTeacher);
+    if (x.coTeachers && x.coTeachers.length) parts.push('GV đồng giảng: ' + x.coTeachers.join(', '));
+    if (x.assistants && x.assistants.length) parts.push('Trợ giảng: ' + x.assistants.join(', '));
+    return x.classCode + ' · ' + x.className + ' → ' + (parts.join(' | ') || 'Chưa phân công');
+  });
 
   appendListSection_(lines, 'Lớp cũ được gắn mã lớp', d.classesAttachedCode, function (x) {
     return x.classCode + ' · ' + x.name;

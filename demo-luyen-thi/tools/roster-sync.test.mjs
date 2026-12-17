@@ -277,3 +277,95 @@ test('safety guardrail blocks sudden mass deactivation unless manually forced',a
   assert.equal(remainingActive[0].c,15);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await db.close();}
 });
+
+test('CL staff sync assigns teachers and assistants by full name, skips non-exam classes, preserves empty classes and reports missing accounts',async()=>{
+ const db=new PGlite(),repo=new Repository(db);await repo.migrate();
+ const {server,sync}=await startTestServer(repo);
+ try{
+  const pass=await passwordHash('123');
+  const lead1=await repo.createUser({username:'thaovy',nickname:'Nguyễn Thị Thảo Vy',role:'teacher',passwordHash:pass,mustChange:false});
+  const co1=await repo.createUser({username:'quocthuy',nickname:'Đặng Quốc Thụy',role:'teacher',passwordHash:pass,mustChange:false});
+  const ta1=await repo.createUser({username:'yennhi',nickname:'Nguyễn Phạm Yến Nhi',role:'teacher',passwordHash:pass,mustChange:false});
+  const mrRao=await repo.createUser({username:'mrrao',nickname:'Mr Rao',role:'teacher',passwordHash:pass,mustChange:false});
+  const lockedTeacher=await repo.createUser({username:'lockedgv',nickname:'Phạm Minh Huyền',role:'teacher',passwordHash:pass,mustChange:false});
+  await repo.changeUser(lockedTeacher.id,{active:false});
+
+  // Class already has a teacher assigned on web; CL row has only an uncreated teacher -> must keep existing web teacher!
+  const keepClass=await repo.createClass('KET 02',lead1.id,'WW00277');
+
+  const baseRows=[
+   {source:'xvnt',rowNumber:2,nickname:'Hồ Đăng Khoa',className:'KET 01',username:'WeWIN01-HV-1672',classCode:'WW00187'},
+   {source:'xvnt',rowNumber:3,nickname:'Lê Ngọc Thiên Kim',className:'KET 02',username:'WeWIN-HV02-17181',classCode:'WW00277'},
+   {source:'ntl',rowNumber:2,nickname:'Nguyễn Thiện Ngôn',className:'FLYERS 4',username:'WeWIN01-HV-1200',classCode:'WW00287'},
+  ];
+
+  // Formula error in CL must abort
+  const clFormulaErr=await sync({
+   sources:['xvnt','ntl'],
+   rows:baseRows,
+   staffRows:[{rowNumber:13,classCode:'WW00187',className:'KET 01',teacher1:'#REF!',teacher2:'',assistant1:'',assistant2:''}],
+  });
+  assert.equal(clFormulaErr.status,422);
+  assert.equal(clFormulaErr.body.code,'FORMULA_ERROR_DETECTED');
+
+  const staffRows=[
+   // Non-Exam IELTS class: must be ignored completely (including its unknown teacher!)
+   {rowNumber:13,classCode:'WW00265',className:'IELTS EXPLORERS E8.1',teacher1:'GV Chỉ Dạy IELTS',teacher2:'',assistant1:'',assistant2:''},
+   // WW00287: lead + co-teacher + assistant + 1 missing assistant
+   {rowNumber:25,classCode:'WW00287',className:'FLYERS 4',teacher1:'NGUYỄN THỊ THẢO VY',teacher2:'ĐẶNG QUỐC THỤY',assistant1:'NGUYỄN PHẠM YẾN NHI',assistant2:'Huỳnh Mỹ Ái'},
+   // WW00187: Mr. Rao (matches "Mr Rao" loose) appears in both GV1 and TA1 -> teacher wins; plus locked teacher & same missing person Huỳnh Mỹ Ái (must deduplicate!)
+   {rowNumber:32,classCode:'WW00187',className:'KET 01',teacher1:'Mr. Rao',teacher2:'PHẠM MINH HUYỀN',assistant1:'Mr. Rao',assistant2:'Huỳnh Mỹ Ái'},
+   // WW00277: listed teacher not created yet -> keep existing lead1 untouched
+   {rowNumber:37,classCode:'WW00277',className:'KET 02',teacher1:'GV Mới Chưa Tạo',teacher2:'',assistant1:'',assistant2:''},
+  ];
+
+  const first=await sync({triggerSource:'manual',sources:['xvnt','ntl'],rows:baseRows,staffRows});
+  assert.equal(first.status,200);
+  assert.equal(first.body.counts.classStaffUpdated,2);
+  assert.equal(first.body.counts.missingStaff,3);
+
+  // Verify WW00287 staffing in DB
+  const flyers4=(await repo.q("SELECT * FROM practice_classes WHERE class_code='WW00287'"))[0];
+  assert.equal(flyers4.teacher_id,lead1.id);
+  const flyers4Staff=await repo.q('SELECT user_id,role FROM practice_class_staff WHERE class_id=$1 ORDER BY role,user_id',[flyers4.id]);
+  assert.deepEqual(flyers4Staff,[
+   {user_id:ta1.id,role:'assistant'},
+   {user_id:co1.id,role:'teacher'},
+  ]);
+
+  // Verify WW00187 staffing (Mr. Rao is lead teacher, NOT duplicated in practice_class_staff)
+  const ket01=(await repo.q("SELECT * FROM practice_classes WHERE class_code='WW00187'"))[0];
+  assert.equal(ket01.teacher_id,mrRao.id);
+  const ket01Staff=await repo.q('SELECT user_id,role FROM practice_class_staff WHERE class_id=$1',[ket01.id]);
+  assert.equal(ket01Staff.length,0);
+
+  // Verify WW00277 preserved its existing teacher because nobody from CL resolved
+  assert.equal((await repo.classById(keepClass.id)).teacher_id,lead1.id);
+
+  // Verify missingStaff deduplication, suggestedUsername, and exclusion of IELTS teacher
+  const missing=first.body.warnings.missingStaff;
+  assert.ok(!missing.some(m=>m.name==='GV Chỉ Dạy IELTS'),'non-Exam class teacher must not appear in missingStaff');
+  const myAi=missing.find(m=>m.name==='Huỳnh Mỹ Ái');
+  assert.ok(myAi);
+  assert.equal(myAi.suggestedUsername,'myai');
+  assert.equal(myAi.classes.length,2);
+  assert.equal(myAi.reason,'NOT_FOUND');
+  const lockedEntry=missing.find(m=>m.name==='PHẠM MINH HUYỀN');
+  assert.equal(lockedEntry.reason,'INACTIVE_ACCOUNT');
+
+  // Re-running identical snapshot -> idempotent (hasChanges = false)
+  const repeat=await sync({triggerSource:'scheduled',sources:['xvnt','ntl'],rows:baseRows,staffRows});
+  assert.equal(repeat.status,200);
+  assert.equal(repeat.body.hasChanges,false);
+  assert.equal(repeat.body.counts.classStaffUpdated,0);
+
+  // Admin creates Huỳnh Mỹ Ái account -> next sync automatically assigns her as assistant on both classes!
+  const myAiUser=await repo.createUser({username:'myai',nickname:'Huỳnh Mỹ Ái',role:'teacher',passwordHash:pass,mustChange:false});
+  const afterCreate=await sync({triggerSource:'scheduled',sources:['xvnt','ntl'],rows:baseRows,staffRows});
+  assert.equal(afterCreate.status,200);
+  assert.equal(afterCreate.body.counts.classStaffUpdated,2);
+  assert.ok(!afterCreate.body.warnings.missingStaff.some(m=>m.name==='Huỳnh Mỹ Ái'));
+  const ket01After=await repo.q('SELECT user_id,role FROM practice_class_staff WHERE class_id=$1',[ket01.id]);
+  assert.deepEqual(ket01After,[{user_id:myAiUser.id,role:'assistant'}]);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await db.close();}
+});

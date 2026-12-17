@@ -39,6 +39,7 @@ Vẫn ở **Cài đặt dự án (Project Settings)** → cuộn xuống **Thu�
 | `SHEET_XVNT_ID` | `1_JMaj3V7b6et2AeNKKhffC6Fy-rqcIT88BbIfpbsyB4` |
 | `SHEET_NTL_ID` | `<ID file Danh sách lớp và học phí - 2026>` |
 | `SHEET_TAB_NAME` | `Tài khoản EXAM` |
+| `STAFF_TAB_NAME` | `CL` *(mặc định `CL`, tự đọc phân công Giáo viên 1/2 & TA 1/2 từ file XVNT)* |
 | `ALERT_EMAIL` | `it@wewin.edu.vn` |
 | `NOTIFY_ON_NO_CHANGES` | `false` |
 
