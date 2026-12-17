@@ -145,14 +145,18 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
   assert.equal(live.body.dryRun,false);
   assert.equal(live.body.status,'completed');
 
-  // Existing codeless class got class_code attached & kept its teaching team!
+  // Existing codeless class got class_code attached, normalized to UPPERCASE without hyphens, & kept its teaching team!
   const attached=await repo.classById(codelessMatchingClass.id);
   assert.equal(attached.class_code,'WW00212');
-  assert.equal(attached.name,'Pre-Starters 02');
+  assert.equal(attached.name,'PRE STARTERS 02');
   assert.equal(attached.teacher_id,teacher.id);
   const staffTeam=await repo.q('SELECT user_id,role FROM practice_class_staff WHERE class_id=$1',[codelessMatchingClass.id]);
   assert.equal(staffTeam.length,1);
   assert.equal(staffTeam[0].user_id,assistant.id);
+
+  // Newly created class name normalized to UPPERCASE (Starters 01 -> STARTERS 01)
+  const createdStarters01=(await repo.q("SELECT * FROM practice_classes WHERE class_code='WW00215'"))[0];
+  assert.equal(createdStarters01.name,'STARTERS 01');
 
   // Archived class WW00299 restored and renamed
   const restored=await repo.classById(archivedReappearing.id);

@@ -17,8 +17,12 @@ export function cleanText(value,max=100){
  return String(value??'').normalize('NFC').replace(/\s+/g,' ').trim().slice(0,max);
 }
 
+export function formatClassName(value){
+ return cleanText(value,100).replace(/[-–—]+/g,' ').replace(/\s+/g,' ').trim().toLocaleUpperCase('vi');
+}
+
 export function normalizeClassNameKey(name){
- return cleanText(name,100).replace(/[-–—]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+ return formatClassName(name).toLowerCase();
 }
 
 function configuredSecret(secretOverride){
@@ -123,7 +127,7 @@ export function normalizeRosterInput(payload){
   }
 
   const nickname=cleanText(rawNickname,100);
-  const className=cleanText(rawClassName,100);
+  const className=formatClassName(rawClassName);
   const username=rawUsername.toLowerCase();
   const classCode=rawClassCode.toUpperCase();
 
