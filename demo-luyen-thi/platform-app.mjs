@@ -16,6 +16,7 @@ import {api} from './client-api.mjs';
 import {installExamAnalytics} from './analytics.mjs';
 import {matchScene,paintScene,pictureTools,bindPictureInteractions} from './picture-ui.mjs';
 import {mediaImage,artworkImage} from './media.mjs';
+import {examReview,selectExamReview} from './exam-review.mjs';
 
 const root=document.querySelector('#app'),modal=document.querySelector('#modal'),audio=document.querySelector('#audio');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,6 +45,7 @@ let historyAvailable=true,catalogSearchTimer=null;
 let classAssignments=[],assignmentsAvailable=true,staffSection='classes';
 let activityRequest=0,boardRequest=0;
 let activities=[],activityStatus='all',activityStudent='',activityOffset=0,activityAvailable=true;
+let examReviewSelection=null;
 boardExam=allExams.find(e=>e.levelKey===boardLevel)?.id||allExams[0].id;
 const byId=id=>document.getElementById(id);
 const icons={arrow:ui`<path d="M5 12h14m-5-5 5 5-5 5"/>`,book:ui`<path d="M12 5v15M12 5C9 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1Z"/>`,headphones:ui`<path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12h3v8H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 1-2Zm16 0h-3v8h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-1-2Z"/>`};
@@ -60,6 +62,7 @@ function catalogAction(e){return attemptCTA(e,history);}
 function catalogResults(){return renderLibraryResults({category,query,limit,action:catalogAction,attempts:history});}
 function render(){
  const storyland = storylandEditions.get(screen);
+ const reviewPlayer=root.querySelector('#exam-review-audio');
  const focused=document.documentElement.dataset.input==='keyboard'&&root.contains(document.activeElement)?document.activeElement:null;
  const focusData=focused?.dataset&&(focused.dataset.action||focused.dataset.vocab)?{...focused.dataset}:null,focusId=focused?.id;
  document.body.dataset.screen=screen;document.documentElement.lang=getLanguage();
@@ -74,6 +77,7 @@ function render(){
  const error=ui`<p id="screen-error" class="screen-error" role="alert" ${errorMessage?'':'hidden'}>${esc(errorMessage)}</p>`;
  const content=screen==='catalog'?error+libraryLayout({category,query,results:catalogResults(),attempts:history,user:session.user,available:historyAvailable}):ui`<div class="platform-shell">${error}${screen==='vocab'?vocab.render():screen==='shadowing'?'<div id="shadowing-root"></div>':storyland?storyland.render():screen==='assignments'?renderStudentAssignments({rows:classAssignments,exams:allExams,available:assignmentsAvailable}):screen==='intro'?introView():screen==='exam'?examView():screen==='result'?resultView():screen==='staff'?staffView():screen==='login'?loginView():dashboardView()}</div>`;
  root.innerHTML=renderShell({screen,category,session,exams:allExams,attempts:history,available:historyAvailable,content,footer:footer()});
+ keepReviewPlayback(reviewPlayer);
  enhanceSelects(root);enhanceListSearch(root);storyland?.mount(root);
  if(screen==='shadowing')shadowing.mount(root);
  if(focusId){const control=byId(focusId);if(control?.classList?.contains('combo-input'))control.dataset.restoreFocus='true';control?.focus({preventScroll:true});}
@@ -115,11 +119,11 @@ async function refreshHistory(){if(!session.registered||session.user&&session.us
 function introView(){const count=exam.reading.filter(p=>p.manual).length;return ui`<div class="intro-grid"><section class="intro-picture">${image(exam.cover,exam.title)}</section><section class="intro-copy"><div class="eyebrow">${examLabel(exam)}</div><h1>${esc(exam.title)}</h1><p>Practise Reading & Listening with pictures and audio.</p><div class="intro-stats"><div class="intro-stat">${icon('book')}<strong>Reading</strong><small>${exam.readingCount} automatically marked questions</small></div><div class="intro-stat">${icon('headphones')}<strong>Listening</strong><small>${exam.listeningCount} questions</small></div></div><div class="instructions"><p>You can pause and listen again.</p><p>${exam.levelKey==='ket'?'Reading & Writing: 60 minutes · Listening: approximately 30 minutes.':'Answer the questions, draw lines and colour in the picture.'}</p><p>Your first submitted attempt is used for the student leaderboard.</p>${count?ui`<p>Open writing is assessed separately. ${exam.writingAssessment==='teacher'?'Your two writing tasks are saved for teacher assessment.':session.user?.role==='student'?'You can get writing feedback after you submit.':'Please contact WeWIN to access automated writing feedback.'}</p>`:''}</div>${button(busy?t('Opening your attempt…'):t('Start practice'),'start','primary full',busy?'disabled':'')}<p class="small muted">${exam.levelKey==='ket'?'See your Reading & Listening practice score after submitting.':'See your score and shields after submitting your practice.'}</p></section></div>`;}
 function art(spec,alt){return spec?artworkImage(spec,alt):'';}
 function partInstruction(p){if(p.instruction)return p.instruction;if(skill==='listening')return ['Listen and draw lines. There is one example.','Listen and write one word or a number.','Listen and write a letter in each box.','Listen and choose the correct picture.','Listen, colour and write. There is one example.'][partIndex];return 'Read the instructions in the picture and answer the questions.';}
-function figure(p){
+function figure(p,{index=partIndex}={}){
  if(p.interaction)return ui`<div class="picture-toolbar"><strong>${p.interaction.type==='match'?'Draw lines':'Colour & write'}</strong>${button('Zoom','zoom-picture','ghost')}</div>${p.interaction.type==='paint'?'<p id="picture-feedback" class="picture-current" role="status" hidden></p>':''}<div class="picture-stage">${p.interaction.type==='match'?matchScene(p,answers[p.id]||{},selectedName):paintScene(p,answers[p.id]||{})}</div>`;
  const context=p.contextTitle?ui`<div class="story-context"><strong>${esc(p.contextTitle)}</strong>${p.characters?.length?ui`<span>Characters: ${p.characters.map(esc).join(' · ')}</span>`:''}</div>`:'';
  if(p.storyImages?.length)return context+`<div class="story-pictures">${p.storyImages.map((src,i)=>ui`<button class="mover-page" data-action="zoom-page" data-image="${src}" aria-label="Enlarge the three story pictures">${image(src,'Story pictures 1, 2 and 3')}</button>`).join('')}</div>`;
- if(p.images?.length)return context+p.images.map((src,i)=>ui`<button class="mover-page" data-action="zoom-page" data-image="${src}" aria-label="Enlarge question page ${i+1}">${image(src,ui`Part ${partIndex+1}, page ${i+1}`)}</button>`).join('');
+ if(p.images?.length)return context+p.images.map((src,i)=>ui`<button class="mover-page" data-action="zoom-page" data-image="${src}" aria-label="Enlarge question page ${i+1}">${image(src,ui`Part ${index+1}, page ${i+1}`)}</button>`).join('');
  if(p.image)return image(p.image,'Picture for this part','question-picture');
  if(p.storyArts)return p.storyArts.map((spec,i)=>ui`<figure class="story-item"><figcaption>Picture ${i+1}</figcaption>${art(spec,ui`Picture ${i+1}`)}</figure>`).join('');
  if(p.bank)return ui`<h3>${esc(p.passageTitle||p.title)}</h3><p class="example">Example: ${esc(p.example||'')}</p><div class="word-bank">${p.bank.map(word=>ui`<span>${esc(word)}</span>`).join('')}</div>`;
@@ -134,13 +138,120 @@ function question(q,i,p){const value=(p.manual?writing:answers)[q.id]||'';let fi
 }
 const wordCount=value=>String(value).trim().split(/\s+/).filter(Boolean).length;
 function audioPanel(){if(!exam.audio[partIndex])return ui`<div class="audio-panel" role="status">${icon('headphones')}<div class="audio-label"><strong>Listening · Part ${partIndex+1}</strong><span>${t('Audio Listening của đề này đang chờ bổ sung.')}</span></div></div>`;return ui`<div class="audio-panel"><button class="audio-button" data-action="play" id="audio-play" aria-label="${audio.paused?t('Play audio'):t('Pause audio')}">${audio.paused?'▶':'❚❚'}</button><div class="audio-label"><strong>Listening · Part ${partIndex+1}</strong><span>Listen and answer the questions</span></div><div class="audio-track"><input type="range" id="audio-seek" min="0" max="1" value="0" step=".1" aria-label="Seek audio"><span class="audio-time" id="audio-time">00:00 / --:--</span></div>${button(t('Listen from the start'),'restart-audio','ghost')}<span class="audio-error" id="audio-error" role="alert" hidden></span></div>`;}
-function examView(){const p=currentPart();const assigned=classAssignments.find(a=>a.id===attempt?.assignment_id);const areas=answers[p.id]||{};return `${assigned?`<aside class="assigned-exam-note"><strong>Class assignment · ${esc(assigned.class_name)}</strong><span>Due: ${classDate(assigned.due_at)} (GMT+7)</span></aside>`:''}`+ui`<div class="exam-top"><div><div class="eyebrow">${examLabel(exam)}</div><h1>${esc(exam.title)}</h1></div><span class="save-status" id="save-status">${esc(t(saveMessage))}</span></div><div class="skill-tabs">${[['reading',t('Reading & Writing')],['listening',t('Listening')]].map(([id,label])=>ui`<button class="skill-tab ${skill===id?'active':''}" data-action="skill" data-value="${id}">${t(label)}</button>`).join('')}</div><div class="part-toolbar"><div class="part-tabs" role="group" aria-label="Parts">${exam[skill].map((p,i)=>ui`<button class="part-tab ${i===partIndex?'active':''}" data-action="part" data-value="${i}" aria-pressed="${i===partIndex}">Part ${i+1}${p.manual?' · Writing':''}</button>`).join('')}</div>${button(t('Submit practice'),'submit','primary')}</div><div class="part-title"><div><h2>Part ${partIndex+1} · ${esc(p.title)}</h2><p>${esc(partInstruction(p))}</p>${p.context?ui`<p class="part-context">${esc(p.context)}</p>`:''}</div></div>${skill==='listening'?audioPanel():''}${p.manual?ui`<p class="writing-note">This writing task is assessed separately from Reading & Listening.</p>`:''}<div class="exercise-grid ${p.interaction?'picture-exercise':''}"><section class="figure-panel" lang="en">${figure(p)}</section><section class="question-panel" lang="en">${p.interaction?pictureTools(p,{selectedName,tool,color,wordArea,areas,canUndo:undo.length>0}):ui`<div class="answer-heading"><strong>Your answers</strong><span class="small muted">Follow the question numbers</span></div>${p.questions.map((q,i)=>question(q,i,p)).join('')}`}</section></div><div class="exercise-footer">${button(t('Previous part'),'previous','',partIndex===0?'disabled':'')}<span class="small muted">Your answers are saved automatically.</span>${button(partIndex===exam[skill].length-1?t('Submit practice'):t('Next part'),'next')}</div>`;}
-function readable(value){if(value&&typeof value==='object')return [value.target,value.color||value.word].filter(Boolean).join(' · ');return value||'Not answered';}
-function objectiveReview(result){return ui`<section class="answer-review"><h2>Reading & Listening · Chi tiết từng câu</h2>${['reading','listening'].map(s=>ui`<details><summary>${s==='reading'?t('Reading'):t('Listening')} · ${result[s].correct}/${result[s].total} câu đúng</summary>${result.review.filter(q=>q.skill===s).map((q,i)=>ui`<div class="review-row"><span><strong>${i+1}.</strong> ${esc(q.prompt)}</span><div><small>Bài làm</small><p>${esc(readable(q.value))}</p><small>Đáp án</small><p>${esc(readable(q.expected))}</p></div><strong class="${q.correct?'correct-mark':'incorrect-mark'}">${q.correct?'✓ Đúng':'× Chưa đúng'}</strong></div>`).join('')}</details>`).join('')}</section>`;}
+const exerciseSkills=['reading','listening'];
+const exerciseCopy=(vi,en)=>getLanguage()==='en'?en:vi;
+const exerciseSkillLabel=id=>id==='listening'?t('Listening'):t('Reading & Writing');
+const otherExerciseSkill=()=>skill==='reading'?'listening':'reading';
+const continueSkillLabel=id=>id==='listening'?exerciseCopy('Sang phần Nghe','Go to Listening'):exerciseCopy('Sang phần Đọc & Viết','Go to Reading & Writing');
+
+function exercisePartProgress(part){
+ const interaction=part.interaction;
+ const areas=answers[part.id]||{};
+ const filled=value=>typeof value==='string'&&value.trim().length>0;
+ if(interaction?.type==='match'){
+  const names=interaction.names.filter(name=>name.id!==interaction.example.name);
+  const targets=new Set(interaction.targets.filter(target=>target.id!==interaction.example.target).map(target=>target.id));
+  return {answered:new Set(names.map(name=>areas[name.id]).filter(id=>targets.has(id))).size,total: Math.min(5,names.length)};
+ }
+ if(interaction?.type==='paint'){
+  const responses=interaction.regions.map(region=>areas[region.id]);
+  const painted=responses.filter(value=>filled(value?.color)).length;
+  const written=responses.filter(value=>filled(value?.word)).length;
+  return {
+   answered:Math.min(painted,interaction.paintCount)+Math.min(written,interaction.writeCount),
+   total:interaction.paintCount+interaction.writeCount
+  };
+ }
+ const values=part.manual?writing:answers;
+ return {answered:part.questions.filter(q=>filled(values[q.id])).length,total:part.questions.length};
+}
+
+function exerciseProgress(id){
+ let answered=0,total=0,firstIncomplete=-1;
+ exam[id].forEach((part,index)=>{
+  const counts=exercisePartProgress(part);
+  answered+=counts.answered;
+  total+=counts.total;
+  if(firstIncomplete<0&&counts.answered<counts.total)firstIncomplete=index;
+ });
+ return {id,answered,total,remaining:total-answered,firstIncomplete};
+}
+
+function skillProgressLabel(progress){
+ const count=progress.answered+'/'+progress.total;
+ if(progress.answered===0)return count+' · '+exerciseCopy('Chưa bắt đầu','Not started');
+ if(progress.remaining===0)return count+' · '+exerciseCopy('Đã hoàn thành','Complete');
+ return count+' '+exerciseCopy('câu đã làm','answered');
+}
+
+function renderExerciseSkills(){
+ return ui`<div class="skill-tabs exam-skill-tabs" role="group" aria-label="${exerciseCopy('Kỹ năng luyện tập','Practice skills')}">${exerciseSkills.map(id=>{
+  const progress=exerciseProgress(id);
+  return ui`<button type="button" class="skill-tab ${skill===id?'active':''}" data-action="skill" data-value="${id}" aria-pressed="${skill===id}">${icon(id==='listening'?'headphones':'book')}<span class="exam-skill-label"><strong>${exerciseSkillLabel(id)}</strong><span id="skill-progress-${id}" data-skill-progress="${id}">${skillProgressLabel(progress)}</span></span></button>`;
+ }).join('')}</div>`;
+}
+
+function exerciseNextLabel(){
+ if(partIndex<exam[skill].length-1)return t('Next part');
+ const other=otherExerciseSkill();
+ return exerciseProgress(other).remaining?continueSkillLabel(other):t('Submit practice');
+}
+
+function updateExerciseProgress(){
+ if(screen!=='exam')return;
+ for(const id of exerciseSkills){
+  const progress=byId('skill-progress-'+id);
+  if(progress)progress.textContent=skillProgressLabel(exerciseProgress(id));
+ }
+ const next=byId('exercise-next');
+ if(next)next.textContent=exerciseNextLabel();
+}
+
+function changeExercisePart(nextSkill,nextPart){
+ skill=nextSkill;
+ partIndex=nextPart;
+ selectedName='';
+ wordArea='';
+ undo=[];
+ render();
+ window.scrollTo({top:0,behavior:'instant'});
+ byId('exercise-part-title')?.focus({preventScroll:true});
+}
+
+function goToIncompleteSkill(id){
+ changeExercisePart(id,Math.max(0,exerciseProgress(id).firstIncomplete));
+}
+function examView(){const p=currentPart();const assigned=classAssignments.find(a=>a.id===attempt?.assignment_id);const areas=answers[p.id]||{};return `${assigned?`<aside class="assigned-exam-note"><strong>Class assignment · ${esc(assigned.class_name)}</strong><span>Due: ${classDate(assigned.due_at)} (GMT+7)</span></aside>`:''}`+ui`<div class="exam-top"><div><div class="eyebrow">${examLabel(exam)}</div><h1>${esc(exam.title)}</h1></div><span class="save-status" id="save-status">${esc(t(saveMessage))}</span></div>${renderExerciseSkills()}<div class="part-toolbar"><div class="part-tabs" role="group" aria-label="Parts">${exam[skill].map((p,i)=>ui`<button class="part-tab ${i===partIndex?'active':''}" data-action="part" data-value="${i}" aria-pressed="${i===partIndex}">Part ${i+1}${p.manual?' · Writing':''}</button>`).join('')}</div>${button(t('Submit practice'),'submit','exam-submit')}</div><div class="part-title"><div><h2 id="exercise-part-title" tabindex="-1">Part ${partIndex+1} · ${esc(p.title)}</h2><p>${esc(partInstruction(p))}</p>${p.context?ui`<p class="part-context">${esc(p.context)}</p>`:''}</div></div>${skill==='listening'?audioPanel():''}${p.manual?ui`<p class="writing-note">This writing task is assessed separately from Reading & Listening.</p>`:''}<div class="exercise-grid ${p.interaction?'picture-exercise':''}"><section class="figure-panel" lang="en">${figure(p)}</section><section class="question-panel" lang="en">${p.interaction?pictureTools(p,{selectedName,tool,color,wordArea,areas,canUndo:undo.length>0}):ui`<div class="answer-heading"><strong>Your answers</strong><span class="small muted">Follow the question numbers</span></div>${p.questions.map((q,i)=>question(q,i,p)).join('')}`}</section></div><div class="exercise-footer">${button(t('Previous part'),'previous','',partIndex===0?'disabled':'')}<span class="small muted">Your answers are saved automatically.</span>${button(exerciseNextLabel(),'next','primary','id="exercise-next"')}</div>`;}
+function submittedExamReview(e,a){
+ if(!a?.submitted_at||!a.result)return '';
+ return '<section id="exam-review" class="answer-review exam-review" aria-labelledby="exam-review-heading">'+examReview(e,a,examReviewSelection,figure)+'</section>';
+}
+function keepReviewPlayback(current){
+ if(!current)return;
+ const next=root.querySelector('#exam-review-audio');
+ if(next&&next.dataset.reviewAttempt===current.dataset.reviewAttempt&&next.getAttribute('src')===current.getAttribute('src')){
+  current.setAttribute('aria-label',next.getAttribute('aria-label'));
+  next.replaceWith(current);
+ }else current.pause();
+}
+function handleExamReview(action,value){
+ const examAttempt=screen==='result'?attempt:screen==='staff'?selectedStaffAttempt?.attempt:null;
+ const reviewExam=examAttempt&&allExams.find(e=>e.id===examAttempt.exam_id);
+ const container=byId('exam-review');
+ if(!examAttempt?.submitted_at||!examAttempt.result||!reviewExam||!container)return;
+ examReviewSelection=selectExamReview(reviewExam,examAttempt,examReviewSelection,action,value);
+ const player=container.querySelector('#exam-review-audio');
+ container.innerHTML=examReview(reviewExam,examAttempt,examReviewSelection,figure);
+ keepReviewPlayback(player);
+ const focusId=action==='review-exam'
+   ? examReviewSelection.open?'exam-review-part-heading':'review-exam-toggle'
+   : action+'-'+value;
+ byId(focusId)?.focus({preventScroll:action!=='review-exam'||!examReviewSelection.open});
+}
 const scoreCards=renderScoreCards;
 function feedbackView(r){if(!r)return ui`<p class="muted">Your writing feedback will appear here.</p>`;const v=r.teacher_override||r.original;if(!v)return ui`<p class="muted">${r.status==='failed'?'Writing feedback is not available yet. Your writing is saved. Try again later.':'Preparing your writing feedback…'}</p>`;return ui`<div class="ai-feedback"><div class="ai-feedback-heading"><h3>Writing feedback</h3><span>${r.teacher_override?'Teacher reviewed':'Automated writing feedback'} · ${v.score}/${v.maxScore}</span></div><section><h4>1. Mức độ hoàn thành</h4><p>${esc(v.completion)}</p></section><section><h4>2. Ngữ pháp & chính tả</h4>${v.corrections.length?v.corrections.map(c=>ui`<div class="correction"><p><span>Bé viết:</span> ${esc(c.original)}</p><p><span>Gợi ý sửa:</span> ${esc(c.corrected)}</p><p>${esc(c.explanation)}</p></div>`).join(''):ui`<p>Không có lỗi cụ thể cần sửa trong phần nhận xét này.</p>`}</section><section><h4>3. Từ vựng</h4>${v.vocabulary.map(x=>ui`<p>${esc(x)}</p>`).join('')}</section><section><h4>4. Điểm luyện tập</h4><p>${v.score}/${v.maxScore} · Đây là nhận xét luyện tập, không phải điểm Cambridge chính thức.</p></section><details><summary>5. Bài viết tham khảo</summary><p class="sample-writing">${esc(v.sample||'Bé hãy hoàn thành bài trước để nhận ví dụ tham khảo.')}</p></details></div>`;}
 function writingView(){if(exam.writingAssessment==='teacher')return ui`<section class="writing-result"><h2>Writing · Teacher assessment</h2>${exam.reading.filter(p=>p.manual).map(p=>ui`<div class="submitted-writing"><h3>${esc(p.title)}</h3>${p.questions.map(q=>ui`<p>${esc(attempt.writing?.[q.id]||'Not answered')}</p>`).join('')}</div>`).join('')}<p>Your writing has been saved for your teacher. It is separate from your Reading & Listening score.</p></section>`;const p=exam.reading.find(p=>p.manual);if(!p)return '';const guest=!session.user||session.user.role!=='student';return ui`<section class="writing-result"><h2>Writing · ${esc(p.title)}</h2>${p.questions.map(q=>ui`<div class="submitted-writing"><h3>${esc(q.prompt)}</h3><p>${esc(attempt.writing?.[q.id]||'Not answered')}</p></div>`).join('')}${guest?ui`<div class="writing-access"><strong>Please contact WeWIN to use automated writing feedback.</strong><p>Vui lòng liên hệ WeWIN để sử dụng tính năng này.</p><a class="btn" href="https://wewin.edu.vn/" target="_blank" rel="noopener">Contact WeWIN</a></div>`:ui`<div id="ai-feedback">${feedbackView(review)}</div>${button(review?.status===t('completed')?'View saved feedback':review?.status==='processing'?'Checking writing…':'Assess my writing','assess-writing','',review?.status==='processing'?'disabled':'')}`}</section>`;}
-function resultView(){const result=attempt?.result;if(!result)return ui`<p>Your result is not available yet.</p>`;return ui`<div class="result-heading"><div class="eyebrow">${examLabel(exam)} · ${exam.title}</div><h1>${session.user?esc(session.user.nickname)+', '+t('here are your results.'):t('Here are your results.')}</h1><p class="result-submitted">${uiIcon('check')} Practice complete · ${formatDate(attempt.submitted_at)}</p></div>${scoreCards(result,exam.levelKey)}<p class="result-note">${exam.levelKey==='ket'?'Practice score based on Reading & Listening. Writing and Speaking are assessed separately by a teacher.':'Shields are based on automatically marked answers. Open writing is assessed separately.'}</p><div class="result-actions">${button(t('Choose another test'),'catalog')}${button(t('Practise again'),'retry','primary')}</div>${writingView()}<section class="leaderboard-section"><h2>Leaderboard · ${exam.level}</h2><p class="muted">First submitted attempt for this test. Registered students only.</p><div id="board-results">Loading leaderboard…</div></section><section class="answer-review"><h2>Review your answers</h2>${['reading','listening'].map(s=>ui`<details><summary>${s==='reading'?t('Reading'):t('Listening')}</summary>${result.review.filter(q=>q.skill===s).map(q=>ui`<div class="review-row"><span>${esc(q.prompt)}</span><div><small>Your answer</small><p>${esc(readable(q.value))}</p><small>Expected answer</small><p>${esc(readable(q.expected))}</p></div><strong class="${q.correct?'correct-mark':'incorrect-mark'}">${q.correct?t('Correct'):t('Not correct')}</strong></div>`).join('')}</details>`).join('')}</section>`;}
+function resultView(){const result=attempt?.result;if(!result)return ui`<p>Your result is not available yet.</p>`;return ui`<div class="result-heading"><div class="eyebrow">${examLabel(exam)} · ${exam.title}</div><h1>${session.user?esc(session.user.nickname)+', '+t('here are your results.'):t('Here are your results.')}</h1><p class="result-submitted">${uiIcon('check')} Practice complete · ${formatDate(attempt.submitted_at)}</p></div>${scoreCards(result,exam.levelKey)}${submittedExamReview(exam,attempt)}<p class="result-note">${exam.levelKey==='ket'?'Practice score based on Reading & Listening. Writing and Speaking are assessed separately by a teacher.':'Shields are based on automatically marked answers. Open writing is assessed separately.'}</p><div class="result-actions">${button(t('Choose another test'),'catalog')}${button(t('Practise again'),'retry','primary')}</div>${writingView()}<section class="leaderboard-section"><h2>Leaderboard · ${exam.level}</h2><p class="muted">First submitted attempt for this test. Registered students only.</p><div id="board-results">Loading leaderboard…</div></section>`;}
 function boardControls(){return ui`<div class="board-controls"><label>Level<select id="board-level">${[['starters','Pre A1 Starters'],['movers','A1 Movers'],['flyers','A2 Flyers'],['ket','A2 Key (KET)']].map(([id,title])=>ui`<option value="${id}" ${boardLevel===id?'selected':''}>${t(title)}</option>`).join('')}</select></label><label>Test<select id="board-exam">${allExams.filter(e=>e.levelKey===boardLevel).map(e=>ui`<option value="${e.id}" ${boardExam===e.id?'selected':''}>${e.levelKey==='starters'?t('Test'):'Mock'} ${e.number} · ${esc(e.title)}</option>`).join('')}</select></label></div>`;}
 function historyTable(items,staffMode=false){return items.length?ui`<div class="attempt-list">${items.map(a=>{const e=allExams.find(e=>e.id===a.exam_id);return ui`<article class="attempt-row"><span class="attempt-state-icon ${a.submitted_at?'tone-mint':'tone-blue'}">${uiIcon(a.submitted_at?'check':'clock')}</span><div class="attempt-row-copy"><span class="page-overline">${esc(e?.level||'Cambridge')} · ${esc(e?.number||'')}</span><h3>${esc(e?.title||a.exam_id)}</h3><p>${a.submitted_at?t('Đã nộp bài'):t('Đang làm')} · ${formatDate(a.submitted_at||a.created_at)}</p></div>${a.result?ui`<div class="attempt-score"><strong>${Number(a.result.total)}<small>/100</small></strong><span>R ${a.result.reading.score}/50 · L ${a.result.listening.score}/50</span></div>`:ui`<span class="draft-badge">Bài nháp</span>`}${button((a.submitted_at?t('Xem kết quả'):t('Tiếp tục'))+' '+uiIcon('arrow'),staffMode?'staff-attempt':'load-attempt','ghost',ui`data-id="${esc(a.id)}" ${!e?'disabled':''}`)}</article>`;}).join('')}</div>`:ui`<div class="history-empty">${uiIcon('book')}<h3>Hành trình bắt đầu từ bài đầu tiên</h3><p>${session.registered?t('Chọn một đề phù hợp. Bài đang làm và kết quả sẽ được lưu tại đây.'):'Điền thông tin phụ huynh hoặc đăng nhập để bắt đầu luyện tập.'}</p>${button(t('Khám phá đề luyện')+' '+uiIcon('arrow'),'catalog','primary')}</div>`;}
 const formatDate=value=>value?new Date(value).toLocaleString(getLanguage()==='en'?'en-GB':'vi-VN',{timeZone:'Asia/Bangkok',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
@@ -201,7 +312,7 @@ async function signOut(){
 }
 async function loadStaff(){try{staff=await api('staff');await Promise.all([loadActivity(),refreshAssignments()]);navigate('staff');}catch(e){notify(e);}}
 function staffManagementView(){if(!staff)return ui`<p>Đang tải dữ liệu quản lý…</p>`;const admin=session.user.role==='admin';return ui`<div class="dashboard-heading"><div class="eyebrow">WeWIN · ${admin?'Admin':t('Giáo viên')}</div><h1>${admin?t('Quản lý học tập'):t('Lớp học của tôi')}</h1><p>Chỉ giáo viên được phân công mới xem và nhận xét bài của học sinh trong lớp.</p></div>${admin?ui`<details class="management-block"><summary>Tạo tài khoản</summary><form id="create-user-form" class="management-form"><label>Tên đăng nhập<input name="username" required pattern="[a-zA-Z0-9._-]{3,80}" autocomplete="off"></label><label>Tên / biệt danh công khai<input name="nickname" maxlength="60" required></label><label>Vai trò<select name="role"><option value="student">Học sinh</option><option value="teacher">Giáo viên</option><option value="admin">Admin</option></select></label><label>Mật khẩu (mặc định 123)<input name="password" type="password" value="123" minlength="3" maxlength="128" required autocomplete="new-password"></label><p class="form-error" role="alert"></p><button class="btn primary">Tạo tài khoản</button></form></details><details class="management-block"><summary>Lượt nhận xét bài viết</summary><form id="settings-form" class="management-form"><label>Lượt nhận xét bài viết mỗi ngày cho mỗi học viên<input name="dailyAiLimit" type="number" min="1" max="100" value="${staff.dailyAiLimit}" required></label><p class="form-error" role="alert"></p><button class="btn">Lưu hạn mức</button></form></details>`:''}<section class="management-block"><h2>${admin?t('Tài khoản'):'Học sinh trong lớp'}</h2><div class="classwork-search"><label for="staff-user-search">${getLanguage()==='en'?'Find learners or accounts':'Tìm học viên hoặc tài khoản'}</label><input type="search" id="staff-user-search" data-list-filter=".staff-user-row" placeholder="${getLanguage()==='en'?'Name or code…':'Họ tên không dấu hoặc mã…'}"><span id="staff-user-search-status" role="status"></span></div>${staff.users.length?ui`<div class="table-scroll"><table class="results-table"><thead><tr><th>Biệt danh</th><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody>${staff.users.map(u=>ui`<tr class="staff-user-row" data-search="${esc(u.nickname+' '+u.username)}"><td>${esc(u.nickname)}</td><td>${esc(displayCode(u.username))}</td><td>${({student:t('Học sinh'),teacher:t('Giáo viên'),admin:t('Quản trị viên')})[u.role]||esc(u.role)}</td><td>${u.active?t('Hoạt động'):t('Đã khóa')}</td><td>${u.role==='student'?button(t('Xem bài'),'staff-history','ghost',ui`data-id="${u.id}"`):''}${admin?button(t('Sửa'),'edit-user','ghost',ui`data-id="${u.id}"`):''}</td></tr>`).join('')}</tbody></table></div>`:ui`<p class="empty-copy">Chưa có học sinh được phân công.</p>`}</section>${staffStudent?ui`<section class="management-block"><h2>Bài làm · ${esc(staff.users.find(u=>u.id===staffStudent)?.nickname||t('Học sinh'))}</h2>${historyTable(staffAttempts,true)}</section>`:''}`;}
-function staffAttemptView(){const a=selectedStaffAttempt.attempt,e=allExams.find(e=>e.id===a.exam_id);if(!e)return ui`<section class="management-block staff-attempt"><h2>Không tìm thấy đề</h2><p class="empty-copy">Attempt ${esc(a.id)} · exam ${esc(a.exam_id||'')}</p></section>`;const p=e.reading.find(p=>p.manual),r=selectedStaffAttempt.review,v=r?.teacher_override||r?.original;return ui`<section class="management-block staff-attempt"><div class="eyebrow">${a.submitted_at?t('Đã nộp bài'):t('Đang làm bài')} · ${esc(e.level||'')} · ${esc(e.number||'')}</div><h2>${esc(e.title)}</h2>${a.result?scoreCards(a.result,e.levelKey):ui`<p>Bài chưa nộp.</p>`}${a.result?objectiveReview(a.result):''}${p?e.reading.filter(p=>p.manual).flatMap(p=>p.questions).map(q=>ui`<h3>${esc(q.prompt)}</h3><p class="submitted-writing">${esc(a.writing[q.id]||'Chưa viết')}</p>`).join(''):''}${v?ui`${feedbackView(r)}<details><summary>Điều chỉnh nhận xét Writing</summary><form id="override-form" class="management-form" data-attempt="${a.id}"><label>Mức độ hoàn thành<textarea name="completion" required>${esc(v.completion)}</textarea></label><div id="correction-editors">${v.corrections.map((c,i)=>ui`<fieldset data-correction="${i}"><legend>Lỗi ${i+1}</legend><label>Bé viết<textarea name="original-${i}">${esc(c.original)}</textarea></label><label>Câu sửa<textarea name="corrected-${i}">${esc(c.corrected)}</textarea></label><label>Giải thích<textarea name="explanation-${i}">${esc(c.explanation)}</textarea></label><button type="button" class="btn ghost" data-action="remove-correction">Bỏ mục này</button></fieldset>`).join('')}</div><button type="button" class="btn" data-action="add-correction">Thêm lỗi cần sửa</button><label>Gợi ý từ vựng (mỗi dòng một gợi ý)<textarea name="vocabulary">${esc(v.vocabulary.join('\n'))}</textarea></label>${v.maxScore===6?v.itemScores.map((score,i)=>ui`<label>Câu ${i+1}<select name="item-${i}"><option value="0" ${score===0?'selected':''}>0</option><option value="1" ${score===1?'selected':''}>1</option></select></label>`).join(''):ui`<label>Điểm /5<input name="score" type="number" min="0" max="5" value="${v.score}" required></label>`}<label>Bài tham khảo<textarea name="sample">${esc(v.sample)}</textarea></label><label>Lý do điều chỉnh<textarea name="reason" required maxlength="1000"></textarea></label><p class="form-error" role="alert"></p><button class="btn primary">Lưu nhận xét giáo viên</button></form></details><details><summary>Lịch sử nhận xét</summary><div id="review-audit">${button('Xem lịch sử','review-audit','',ui`data-id="${a.id}"`)}</div></details>`:p?ui`<p class="empty-copy">${e.writingAssessment==='teacher'?'Writing KET được lưu riêng để giáo viên xem và chấm.':'Chưa có nhận xét bài viết. Học sinh có thể yêu cầu nhận xét sau khi nộp bài.'}</p>`:''}</section>`;}
+function staffAttemptView(){const a=selectedStaffAttempt.attempt,e=allExams.find(e=>e.id===a.exam_id);if(!e)return ui`<section class="management-block staff-attempt"><h2>Không tìm thấy đề</h2><p class="empty-copy">Attempt ${esc(a.id)} · exam ${esc(a.exam_id||'')}</p></section>`;const p=e.reading.find(p=>p.manual),r=selectedStaffAttempt.review,v=r?.teacher_override||r?.original;return ui`<section class="management-block staff-attempt"><div class="eyebrow">${a.submitted_at?t('Đã nộp bài'):t('Đang làm bài')} · ${esc(e.level||'')} · ${esc(e.number||'')}</div><h2>${esc(e.title)}</h2>${a.result?scoreCards(a.result,e.levelKey):ui`<p>Bài chưa nộp.</p>`}${submittedExamReview(e,a)}${p?e.reading.filter(p=>p.manual).flatMap(p=>p.questions).map(q=>ui`<h3>${esc(q.prompt)}</h3><p class="submitted-writing">${esc(a.writing[q.id]||'Chưa viết')}</p>`).join(''):''}${v?ui`${feedbackView(r)}<details><summary>Điều chỉnh nhận xét Writing</summary><form id="override-form" class="management-form" data-attempt="${a.id}"><label>Mức độ hoàn thành<textarea name="completion" required>${esc(v.completion)}</textarea></label><div id="correction-editors">${v.corrections.map((c,i)=>ui`<fieldset data-correction="${i}"><legend>Lỗi ${i+1}</legend><label>Bé viết<textarea name="original-${i}">${esc(c.original)}</textarea></label><label>Câu sửa<textarea name="corrected-${i}">${esc(c.corrected)}</textarea></label><label>Giải thích<textarea name="explanation-${i}">${esc(c.explanation)}</textarea></label><button type="button" class="btn ghost" data-action="remove-correction">Bỏ mục này</button></fieldset>`).join('')}</div><button type="button" class="btn" data-action="add-correction">Thêm lỗi cần sửa</button><label>Gợi ý từ vựng (mỗi dòng một gợi ý)<textarea name="vocabulary">${esc(v.vocabulary.join('\n'))}</textarea></label>${v.maxScore===6?v.itemScores.map((score,i)=>ui`<label>Câu ${i+1}<select name="item-${i}"><option value="0" ${score===0?'selected':''}>0</option><option value="1" ${score===1?'selected':''}>1</option></select></label>`).join(''):ui`<label>Điểm /5<input name="score" type="number" min="0" max="5" value="${v.score}" required></label>`}<label>Bài tham khảo<textarea name="sample">${esc(v.sample)}</textarea></label><label>Lý do điều chỉnh<textarea name="reason" required maxlength="1000"></textarea></label><p class="form-error" role="alert"></p><button class="btn primary">Lưu nhận xét giáo viên</button></form></details><details><summary>Lịch sử nhận xét</summary><div id="review-audit">${button('Xem lịch sử','review-audit','',ui`data-id="${a.id}"`)}</div></details>`:p?ui`<p class="empty-copy">${e.writingAssessment==='teacher'?'Writing KET được lưu riêng để giáo viên xem và chấm.':'Chưa có nhận xét bài viết. Học sinh có thể yêu cầu nhận xét sau khi nộp bài.'}</p>`:''}</section>`;}
 function persist(){if(!attempt)return;try{sessionStorage.setItem(localKey(),JSON.stringify({id:attempt.id,answers,writing,updated:Date.now()}));}catch{}}
 function restoreDraft() {
  if (!attempt || attempt.submitted_at) return;
@@ -212,10 +323,10 @@ function restoreDraft() {
   }
  } catch {}
 }
-function scheduleSave(){persist();saveMessage=t('Saving…');if(byId('save-status'))byId('save-status').textContent=t(saveMessage);clearTimeout(draftTimer);draftTimer=setTimeout(()=>{pendingDraft=saveDraft();},650);}
+function scheduleSave(){persist();saveMessage=t('Saving…');if(byId('save-status'))byId('save-status').textContent=t(saveMessage);updateExerciseProgress();clearTimeout(draftTimer);draftTimer=setTimeout(()=>{pendingDraft=saveDraft();},650);}
 async function saveDraft(){if(!attempt||screen!=='exam'||attempt.submitted_at)return;try{await api('draft',{id:attempt.id,data:{answers,writing}});saveMessage=t('Saved');}catch{saveMessage='Saved here. Reconnect to save your progress.';}if(byId('save-status'))byId('save-status').textContent=t(saveMessage);}
 async function begin(){if(busy)return;busy=true;let created=false;render();try{const data=await api('attempts',{data:{examId:exam.id}});attempt=data.attempt;created=data.created===true;answers=attempt.answers||{};writing=attempt.writing||{};restoreDraft();selectedName='';undo=[];partIndex=0;skill='reading';screen='exam';errorMessage='';saveMessage=t('Saved');}catch(e){notify(e);}finally{busy=false;render();if(created)analytics.attempt('exam_started',exam.levelKey,false);}}
-async function submitAttempt(){if(busy)return;busy=true;const submitButton=modal.querySelector('[data-action="confirm-submit"]');if(submitButton){submitButton.disabled=true;submitButton.textContent=t('Submitting…');}clearTimeout(draftTimer);persist();try{if(pendingDraft)await pendingDraft;const response=await api('submit',{id:attempt.id,data:{answers,writing}});attempt=response.attempt;review=null;await refreshHistory();modal.close();navigate('result',{replace:true});if(response.completed===true)analytics.attempt('exam_completed',exam.levelKey,!!attempt.assignment_id);loadBoard();if(session.user?.role==='student'&&exam.writingAssessment!=='teacher'&&exam.reading.some(p=>p.manual))assess();}catch(e){notify(e);const status=modal.querySelector('[role="alert"]');if(status)status.textContent=t(e.message);}finally{busy=false;if(submitButton?.isConnected){submitButton.disabled=false;submitButton.textContent=t('Submit and view results');}}}
+async function submitAttempt(){if(busy)return;busy=true;const submitButton=modal.querySelector('[data-action="confirm-submit"]');const submitLabel=submitButton?.textContent;if(submitButton){submitButton.disabled=true;submitButton.textContent=t('Submitting…');}clearTimeout(draftTimer);persist();try{if(pendingDraft)await pendingDraft;const response=await api('submit',{id:attempt.id,data:{answers,writing}});attempt=response.attempt;review=null;await refreshHistory();modal.close();navigate('result',{replace:true});if(response.completed===true)analytics.attempt('exam_completed',exam.levelKey,!!attempt.assignment_id);loadBoard();if(session.user?.role==='student'&&exam.writingAssessment!=='teacher'&&exam.reading.some(p=>p.manual))assess();}catch(e){notify(e);const status=modal.querySelector('[role="alert"]');if(status)status.textContent=t(e.message);}finally{busy=false;if(submitButton?.isConnected){submitButton.disabled=false;submitButton.textContent=submitLabel;}}}
 async function assess(){if(review?.status==='processing')return;const attemptId=attempt.id;try{review={status:'processing',updated_at:new Date().toISOString()};render();const response=await api('writing',{id:attemptId,data:{}});if(attempt?.id!==attemptId)return;review=response.review;if(screen==='result'){render();if(review?.status==='processing')pollReview();}}catch(e){if(attempt?.id!==attemptId)return;review={status:'failed'};if(screen==='result')render();notify(e);}}
 async function pollReview(){clearTimeout(reviewTimer);if(screen!=='result'||!attempt)return;reviewTimer=setTimeout(async()=>{try{const data=await api('attempt',{id:attempt.id});review=data.review;if(review?.status==='processing'&&Date.now()-new Date(review.updated_at).getTime()>125000)review={...review,status:'failed'};if(screen==='result'){render();if(review?.status==='processing')pollReview();}}catch{}},5000);}
 function selectName(name,redraw=true){selectedName=name;if(redraw)render();else{root.querySelectorAll('[data-name]').forEach(el=>{el.setAttribute('aria-pressed',el.dataset.name===name);el.querySelector('rect')?.classList.toggle('chosen',el.dataset.name===name);});}}
@@ -277,7 +388,26 @@ document.addEventListener('click',async event=>{const el=event.target.closest('[
  if(action==='clear-catalog'){query='';category='all';limit=6;render();byId('catalog-search').focus({preventScroll:true});return;}
  if(action==='help'){const en=getLanguage()==='en';return openModal(ui`<h2>${en?t('Choose a level'):t('Chọn cấp độ phù hợp')}</h2><div class="level-help-list"><p><strong>Pre A1 Starters</strong><span>${en?t('Start with familiar words and simple sentences.'):t('Bắt đầu với từ vựng quen thuộc và câu đơn giản.')}</span></p><p><strong>A1 Movers</strong><span>${en?'Build confidence with longer texts and recordings.':t('Luyện thêm với đoạn văn và bài nghe dài hơn.')}</span></p><p><strong>A2 Flyers</strong><span>${en?'Try more detailed texts and an open writing task.':t('Thử sức với nội dung nhiều chi tiết và bài viết mở.')}</span></p><p><strong>A2 Key (KET)</strong><span>${en?'Practise real-life messages, longer reading, email and story writing.':'Luyện đọc thông báo, bài đọc dài hơn, viết email và viết truyện.'}</span></p></div><p>${en?'Choose the level you are currently studying. The practice score is not a placement test.':t('Ưu tiên cấp độ bé đang học. Điểm luyện tập không dùng để xác định trình độ Cambridge chính thức.')}</p>${button(en?t('Close'):t('Đã hiểu'),'close-modal','primary')}`);}
  if(action==='start')return begin();
- if(action==='skill'||action==='part'||action==='previous'||action==='next'){if(action==='skill'){skill=value;partIndex=0;}if(action==='part')partIndex=Number(value);if(action==='previous')partIndex=Math.max(0,partIndex-1);if(action==='next'){if(partIndex===exam[skill].length-1)return openSubmit();partIndex++;}selectedName='';wordArea='';undo=[];render();window.scrollTo({top:0,behavior:'instant'});return;}
+ if(['skill','part','previous','next','resume-skill'].includes(action)){
+  if(screen!=='exam'||busy)return;
+  if(action==='resume-skill'){
+   if(!exerciseSkills.includes(value))return;
+   if(modal.open)modal.close();
+   return goToIncompleteSkill(value);
+  }
+  if(action==='skill'){
+   if(exerciseSkills.includes(value))changeExercisePart(value,0);
+   return;
+  }
+  if(action==='next'&&partIndex===exam[skill].length-1){
+   const other=otherExerciseSkill();
+   if(exerciseProgress(other).remaining)return goToIncompleteSkill(other);
+   return openSubmit();
+  }
+  const next=action==='part'?Number(value):partIndex+(action==='next'?1:-1);
+  if(Number.isInteger(next)&&exam[skill][next])changeExercisePart(skill,next);
+  return;
+ }
  if(action==='answer'){answers[el.dataset.question]=value;scheduleSave();render();return;}
  if(action==='play'){if(audio.paused)await play();else audio.pause();return;}
  if(action==='restart-audio'){audio.currentTime=0;return play();}
@@ -286,6 +416,7 @@ document.addEventListener('click',async event=>{const el=event.target.closest('[
  if(action==='finish-word'){wordArea='';render();return;}
  if(action==='undo-picture'&&undo.length){answers[currentPart().id]=JSON.parse(undo.pop());scheduleSave();render();return;}
  if(action==='remove-line'){if(selectedName){const next={...answers[currentPart().id]};delete next[selectedName];answers[currentPart().id]=next;scheduleSave();render();}return;}
+ if(['review-exam','review-skill','review-part','review-picture'].includes(action)){handleExamReview(action,value);return;}
  if(action==='zoom-page'){openModal(ui`<div class="zoom-header"><h2>Question page</h2>${button(t('Close'),'close-modal')}</div>${image(el.dataset.image,'Enlarged question page','zoom-image')}`,'zoom-dialog');return;}
  if(action==='zoom-picture'){openModal(ui`<div class="zoom-header"><h2>Picture</h2>${button(t('Close'),'close-modal')}</div><p>Close this view to draw, colour or write.</p>${currentPart().interaction.type==='match'?matchScene(currentPart(),answers[currentPart().id]||{},''):paintScene(currentPart(),answers[currentPart().id]||{})}`,'zoom-dialog picture-zoom');return;}
  if(action==='submit')return openSubmit();if(action==='confirm-submit')return submitAttempt();
@@ -301,7 +432,18 @@ document.addEventListener('click',async event=>{const el=event.target.closest('[
  if(action==='add-correction'){const container=byId('correction-editors');const indices=[...container.querySelectorAll('[data-correction]')].map(n=>Number(n.dataset.correction));const i=Math.max(-1,...indices)+1;container.insertAdjacentHTML('beforeend',ui`<fieldset data-correction="${i}"><legend>Lỗi ${i+1}</legend><label>Bé viết<textarea name="original-${i}"></textarea></label><label>Câu sửa<textarea name="corrected-${i}"></textarea></label><label>Giải thích<textarea name="explanation-${i}"></textarea></label><button type="button" class="btn ghost" data-action="remove-correction">Bỏ mục này</button></fieldset>`);return;}
  if(action==='edit-user'){const u=staff.users.find(u=>u.id===id);return openModal(ui`<h2>Sửa tài khoản ${esc(displayCode(u.username))}</h2><form id="edit-user-form" class="management-form" data-id="${u.id}"><label>Biệt danh<input name="nickname" value="${esc(u.nickname)}" required></label><label>Trạng thái<select name="active"><option value="true" ${u.active?'selected':''}>Hoạt động</option><option value="false" ${!u.active?'selected':''}>Khóa tài khoản</option></select></label><label>Mật khẩu mới (để trống nếu không đổi)<input type="password" name="password" minlength="3" autocomplete="new-password"></label><p class="form-error" role="alert"></p><button class="btn primary">Lưu</button>${button(t('Hủy'),'close-modal')}</form>`);}
  }catch(e){el.disabled=false;notify(e);}});
-function openSubmit(){openModal(ui`<h2>Submit your practice?</h2><p>Unanswered questions score zero. Open writing is assessed separately from your Reading & Listening score.</p><p role="alert" class="form-error"></p><div class="dialog-actions">${button('Keep working','close-modal')}${button(t('Submit and view results'),'confirm-submit','primary')}</div>`);}
+function openSubmit(){
+ if(screen!=='exam'||!attempt||busy)return;
+ const remaining=exerciseSkills.map(exerciseProgress).filter(p=>p.remaining);
+ const target=remaining.find(p=>p.id!==skill)??remaining[0];
+ const prompt=exerciseCopy('Nộp bài luyện?', 'Submit your practice?');
+ const scoring=exerciseCopy('Câu bỏ trống được tính 0 điểm. Phần viết tự luận được chấm riêng.', 'Unanswered questions receive zero. Open writing is assessed separately.');
+ const stay=exerciseCopy('Làm tiếp','Keep working');
+ const continueLabel=target?.id===skill?exerciseCopy('Đến Part còn thiếu','Go to unfinished part'):target?continueSkillLabel(target.id):stay;
+ const continueButton=target?button(continueLabel,'resume-skill','primary',`data-value="${target.id}" autofocus`):button(stay,'close-modal','', 'autofocus');
+ const submitLabel=target?exerciseCopy('Vẫn nộp bài','Submit anyway'):t('Submit and view results');
+ openModal(ui`<h2>${prompt}</h2>${target?ui`<ul class="submit-progress" aria-label="${exerciseCopy('Các câu còn trống','Unanswered questions')}">${remaining.map(p=>ui`<li><strong>${exerciseSkillLabel(p.id)}</strong><span>${p.answered===0?exerciseCopy('Chưa bắt đầu','Not started'):exerciseCopy('Đang làm','In progress')} · ${p.remaining} ${exerciseCopy('câu chưa trả lời','unanswered')}</span></li>`).join('')}</ul>`:''}<p>${scoring}</p><p role="alert" class="form-error"></p><div class="dialog-actions">${target?button(exerciseCopy('Ở lại Part này','Stay on this part'),'close-modal','ghost'):''}${continueButton}${button(submitLabel,'confirm-submit',target?'':'primary')}</div>`,'submit-dialog');
+}
 document.addEventListener('submit',async event=>{const form=event.target;if(!['login-form','password-form','create-user-form','create-class-form','enroll-form','settings-form','edit-user-form','override-form','class-teacher-form','assignment-form','class-rename-form','class-move-form'].includes(form.id))return;event.preventDefault();const submit=form.querySelector('button[type="submit"],button:not([type])');if(submit?.disabled)return;const data=Object.fromEntries(new FormData(form));const error=form.querySelector('.form-error');if(error)error.textContent='';if(submit)submit.disabled=true;
  try{
   if(form.id==='login-form'||form.id==='password-form'){await submitAuth(form.id==='login-form'?'login':'password',data);return;}

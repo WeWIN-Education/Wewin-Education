@@ -38,7 +38,14 @@ test('client renders overview, library, resumed draft, listening, result, histor
   else if(resource==='password'){user={...user,mustChangePassword:false};data={ok:true,user};}
   else if(resource==='staff')data={users:[{id:'fixture-student',nickname:'Local QA Learner',role:'student',active:true}],classes:[],enrollments:[]};
   else if(resource==='activity')data={activities:[{...stored,nickname:'Local QA Learner',username:'qa',role:'student',owner_kind:'user',total_score:stored.result?.total??null}]};
-  else if(resource==='submit'){const completed=!stored.submitted_at;stored={...stored,submitted_at:'2026-10-24T02:00:00Z',result:grade(getExam(stored.exam_id),{})};data={attempt:stored,completed};}
+  else if(resource==='submit'){
+   const completed=!stored.submitted_at;
+   if(completed){
+    const {answers,writing}=JSON.parse(options.body);
+    stored={...stored,answers,writing,submitted_at:'2026-10-24T02:00:00Z',result:grade(getExam(stored.exam_id),answers)};
+   }
+   data={attempt:stored,completed};
+  }
   else if(resource==='draft')data={ok:true};
   else throw Error('Unexpected resource '+resource);
   return {ok:true,status:200,json:async()=>data};
@@ -53,8 +60,33 @@ test('client renders overview, library, resumed draft, listening, result, histor
  await click('start');
  await click('start');
  await click('load-attempt',{id:stored.id});assert.equal(document.body.dataset.screen,'exam');assert.match(root.innerHTML,/exam-focus/);assert.match(root.innerHTML,/Đọc & Viết/);
+ assert.match(root.innerHTML,/data-skill-progress="reading"/);
+ assert.match(root.innerHTML,/data-skill-progress="listening"/);
+ assert.doesNotMatch(root.innerHTML,/data-action="review-exam"/);
+ for(const input of listeners.get('input'))input({target:{dataset:{question:e.reading[0].questions[0].id},value:'fixture'}});
+ assert.match(node('skill-progress-reading').textContent,/^1\//);
+ for(const input of listeners.get('input'))input({target:{dataset:{question:e.reading[0].questions[0].id},value:'  '}});
+ assert.match(node('skill-progress-reading').textContent,/^0\//);
  await click('ui-language');assert.match(root.innerHTML,/Your learning space/);assert.ok(root.innerHTML.includes(e.reading[0].questions[0].prompt));await click('ui-language');assert.match(root.innerHTML,/Không gian học tập/);
- await click('skill',{value:'listening'});assert.match(root.innerHTML,/audio-seek/);assert.match(root.innerHTML,/Draw lines/);
+ await click('part',{value:String(e.reading.length-1)});
+ assert.match(root.innerHTML,/Sang phần Nghe/);
+ const runsBeforeWarning=calls.filter(resource=>resource==='submit').length;
+ await click('next');assert.equal(modal.open,false);assert.match(root.innerHTML,/audio-seek/);assert.match(root.innerHTML,/Draw lines/);
+ await click('submit');assert.equal(modal.open,true);
+ assert.match(modal.innerHTML,/Vẫn nộp bài/);
+ assert.match(modal.innerHTML,/data-action="resume-skill"[^>]*data-value="reading"/);
+ assert.match(modal.innerHTML,new RegExp(e.listeningCount+' câu chưa trả lời'));
+ assert.equal(calls.filter(resource=>resource==='submit').length,runsBeforeWarning);
+ await click('resume-skill',{value:'reading'});
+ assert.equal(modal.open,false);
+ assert.match(root.innerHTML,/data-action="skill"[^>]*data-value="reading"/);
+ assert.doesNotMatch(root.innerHTML,/id="audio-seek"/);
+ await click('ui-language');
+ await click('submit');assert.match(modal.innerHTML,/Submit anyway/);
+ assert.match(modal.innerHTML,/data-action="resume-skill"[^>]*data-value="listening"/);
+ await click('close-modal');
+ await click('ui-language');
+ await click('submit');
  await click('confirm-submit');assert.equal(document.body.dataset.screen,'result');assert.match(root.innerHTML,/kết quả của bạn/);assert.match(root.innerHTML,/Hoàn thành bài luyện/);assert.ok(!root.innerHTML.includes('NaN'));
  await click('confirm-submit');
  await click('load-attempt',{id:stored.id});
@@ -68,12 +100,28 @@ test('client renders overview, library, resumed draft, listening, result, histor
  // Staff rendering is exercised with a stubbed service; real role enforcement is covered by platform.test.mjs.
  assert.ok(calls.includes('submit'));assert.ok(calls.includes('history'));
  await click('staff');await click('staff-section',{value:'activity'});assert.equal(document.body.dataset.screen,'staff');assert.match(root.innerHTML,/Nhật ký bài làm/);assert.match(root.innerHTML,/Xem kết quả/);assert.doesNotMatch(root.innerHTML,/ket-material|KET · Tài liệu giáo viên|KET · Teacher materials/);
+ await click('staff-attempt',{id:stored.id});
+ assert.match(root.innerHTML,/data-action="review-exam"/);
+ await click('review-exam');
+ const examReview=node('exam-review');
+ assert.match(examReview.innerHTML,/data-action="review-part"/);
+ assert.doesNotMatch(examReview.innerHTML,/data-action="answer"|data-writing=|data-question=/);
+ await click('review-skill',{value:'listening'});
+ assert.match(examReview.innerHTML,/<audio\b/);
+ assert.ok(examReview.innerHTML.includes(e.audio[0]));
+ assert.match(examReview.innerHTML,/review-picture-static/);
+ assert.doesNotMatch(examReview.innerHTML,/data-interaction=|data-person=|data-region=/);
+ await click('review-part',{value:'1'});
+ assert.ok(examReview.innerHTML.includes(e.audio[1]));
+ await click('clear-staff-attempt');
  const ket=allExams.find(e=>e.id==='ket-01');
  await click('open-test',{exam:ket.id});assert.doesNotMatch(root.innerHTML,/Practice materials|ket\/01\/full-test\.mp3|WeWIN_KET_Mock_01\.pdf|Partner discussion/);assert.match(root.innerHTML,/data-action="start"/);
- stored={id:'ket-fixture',exam_id:ket.id,exam_version:ket.version,answers:{},writing:{'r6-1':'EMAIL FIXTURE','r7-1':'STORY FIXTURE'},created_at:'2026-11-07T01:00:00Z',submitted_at:null};
+ const firstListeningPart=Object.fromEntries(ket.listening[0].questions.map(q=>[q.id,'B']));
+ stored={id:'ket-fixture',exam_id:ket.id,exam_version:ket.version,answers:firstListeningPart,writing:{'r6-1':'EMAIL FIXTURE','r7-1':'STORY FIXTURE'},created_at:'2026-11-07T01:00:00Z',submitted_at:null};
  await click('load-attempt',{id:stored.id});await click('part',{value:'5'});assert.match(root.innerHTML,/Write 25 or more words/);assert.match(root.innerHTML,/EMAIL FIXTURE/);
  await click('part',{value:'6'});assert.match(root.innerHTML,/Write 35 or more words/);assert.match(root.innerHTML,/STORY FIXTURE/);
- await click('skill',{value:'listening'});assert.match(audio.src,/ket\/01\/listening-1\.mp3/);
+ await click('next');assert.match(audio.src,/ket\/01\/listening-2\.mp3/);assert.equal(audio.paused,true);assert.equal(modal.open,false);
+ await click('submit');
  await click('confirm-submit');assert.match(root.innerHTML,/EMAIL FIXTURE/);assert.match(root.innerHTML,/STORY FIXTURE/);assert.doesNotMatch(root.innerHTML,/shield-strip/);assert.ok(!calls.includes('writing'));
  const pending=allExams.find(e=>e.id==='flyers-40');
  stored={id:'flyers40-fixture',exam_id:pending.id,exam_version:pending.version,answers:{},writing:{},created_at:'2026-11-17T01:00:00Z',submitted_at:null};
@@ -88,6 +136,7 @@ test('client renders overview, library, resumed draft, listening, result, histor
  await click('load-attempt',{id:stored.id});await click('skill',{value:'listening'});await click('part',{value:'4'});
  await click('picture-colour',{value:'purple'});activations.get('ground-bagclick')({type:'click'});
  assert.match(root.innerHTML,/data-region="ground-bag"[^]*?fill="#9560c8"/);assert.match(root.innerHTML,/1\/3 objects coloured/);
+ assert.match(root.innerHTML,/data-skill-progress="listening">1\/25/);
  activations.get('bench-hatclick')({type:'click'});activations.get('kite-leftclick')({type:'click'});const full=root.innerHTML;
  activations.get('ground-ballclick')({type:'click'});assert.equal(root.innerHTML,full);assert.equal(node('picture-feedback').hidden,false);assert.match(node('picture-feedback').textContent,/3.*Erase/);
  // A full picture can still be recoloured, and erasing frees a slot.
@@ -95,6 +144,46 @@ test('client renders overview, library, resumed draft, listening, result, histor
  await click('picture-tool',{value:'erase'});activations.get('kite-leftclick')({type:'click'});assert.match(root.innerHTML,/2\/3 objects coloured/);
  await click('picture-tool',{value:'colour'});activations.get('ground-ballclick')({type:'click'});assert.match(root.innerHTML,/3\/3 objects coloured/);
  await click('undo-picture');assert.match(root.innerHTML,/2\/3 objects coloured/);
+ assert.match(root.innerHTML,/data-skill-progress="listening">2\/25/);
+ await click('picture-tool',{value:'write'});activations.get('signclick')({type:'click'});
+ const wordInput={dataset:{wordRegion:'sign'},value:'zoo'};
+ for(const input of listeners.get('input'))input({target:wordInput});
+ assert.match(node('skill-progress-listening').textContent,/^3\/25/);
+ // The published answers are available from a submitted attempt only.
+ const picturePart=zoo.listening[4];
+ const expectedPaint=getExam(zoo.id).listening[4].questions.find(q=>q.answer.color).answer;
+ const submittedPaint={color:'purple'};
+ const recordedAnswers={[picturePart.id]:{[expectedPaint.target]:submittedPaint}};
+ stored={...stored,answers:recordedAnswers,submitted_at:'2026-11-19T02:00:00Z',result:grade(getExam(zoo.id),recordedAnswers)};
+ await click('load-attempt',{id:stored.id});assert.equal(document.body.dataset.screen,'result');
+ await click('review-exam');
+ await click('review-skill',{value:'listening'});
+ await click('review-part',{value:'4'});
+ assert.ok(examReview.innerHTML.includes(zoo.audio[4]));
+ assert.match(examReview.innerHTML,/review-picture-static/);
+ assert.doesNotMatch(examReview.innerHTML,/data-region=|data-word-region=/);
+ const studentPicture=examReview.innerHTML;
+ await click('review-picture',{value:'expected'});
+ assert.notEqual(examReview.innerHTML,studentPicture);
+ assert.doesNotMatch(examReview.innerHTML,/data-region=|data-word-region=/);
+ // Previously submitted answers remain readable with an older exam version.
+ stored={...stored,exam_version:'fixture-older-version'};
+ await click('load-attempt',{id:stored.id});assert.equal(document.body.dataset.screen,'result');
+ await click('review-exam');
+ assert.ok(examReview.innerHTML.length>0);
+ // When both skills are complete, submission no longer offers a return to unfinished parts.
+ const completedAnswers=Object.fromEntries(
+  [...ket.reading,...ket.listening].filter(part=>!part.manual).flatMap(part=>part.questions.map(q=>[q.id,'fixture']))
+ );
+ stored={id:'ket-complete-fixture',exam_id:ket.id,exam_version:ket.version,answers:completedAnswers,
+  writing:{'r6-1':'EMAIL FIXTURE','r7-1':'STORY FIXTURE'},created_at:'2026-11-19T01:00:00Z',submitted_at:null};
+ await click('load-attempt',{id:stored.id});assert.equal(document.body.dataset.screen,'exam');
+ assert.match(root.innerHTML,/data-skill-progress="reading">32\/32/);
+ assert.match(root.innerHTML,/data-skill-progress="listening">25\/25/);
+ await click('submit');
+ assert.equal(modal.open,true);
+ assert.doesNotMatch(modal.innerHTML,/data-action="resume-skill"|Vẫn nộp bài/);
+ await click('close-modal');
  // Log out from Vocab, then simulate a session endpoint that temporarily
  // responds as signed out after the login request succeeds.
  await click('vocab');

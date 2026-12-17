@@ -1,0 +1,164 @@
+.exam-review {
+  color: var(--foreground);
+  min-width: 0;
+}
+
+.exam-review-heading,
+.exam-review-question {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exam-review .exam-review-heading h2 {
+  margin: 0;
+}
+
+.exam-review-heading .btn,
+.exam-review-choice {
+  min-height: 44px;
+}
+
+.exam-review-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.exam-review-choice[aria-pressed="true"] {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.exam-review-note,
+.exam-review-instruction {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.exam-review-note {
+  margin: 12px 0;
+}
+
+.exam-review-instruction {
+  margin: 6px 0 12px;
+}
+
+#exam-review-part-heading {
+  margin: 20px 0 8px;
+  scroll-margin-top: calc(var(--header-height, 80px) + 16px);
+}
+
+.exam-review-audio {
+  display: grid;
+  gap: 8px;
+  max-width: 44rem;
+  margin-block: 16px;
+}
+
+.exam-review-audio audio {
+  width: 100%;
+}
+
+.exam-review-layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+.exam-review-layout.with-figure {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.exam-review-figure .mover-page {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+}
+
+.exam-review-figure .review-picture-static {
+  touch-action: auto;
+}
+
+.exam-review-figure .review-picture-static .name-hit,
+.exam-review-figure .review-picture-static .paint-hit {
+  cursor: default;
+}
+
+.exam-review-answers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.exam-review-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.exam-review-item:first-child {
+  padding-top: 0;
+}
+
+.exam-review-item:last-child {
+  border-bottom: 0;
+}
+
+.exam-review-item h4 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.exam-review-item dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0 0;
+}
+
+.exam-review-item dl div {
+  flex: 1 1 112px;
+  min-width: 0;
+}
+
+.exam-review-item dt {
+  color: var(--muted);
+  font-size: .8125rem;
+}
+
+.exam-review-item dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+.exam-review-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  text-align: center;
+}
+
+.exam-review-options figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.exam-review-options img {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 850px) {
+  .exam-review-layout.with-figure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
