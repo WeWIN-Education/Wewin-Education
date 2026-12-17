@@ -4,8 +4,16 @@ const classScope=(alias,param)=>`(${alias}.teacher_id=${param} OR EXISTS (SELECT
 export class Repository{
  constructor(driver){this.driver=driver;}
  async q(text,params=[]){const value=await this.driver.query(text,params);return value.rows||value;}
- async migrate(){const schema=await readFile(new URL('./schema.sql',import.meta.url),'utf8');for(const s of schema.split(';').filter(s=>s.trim()))await this.q(s);await this.ensureClassStaff();}
+ async migrate(){const schema=await readFile(new URL('./schema.sql',import.meta.url),'utf8');for(const s of schema.split(';').filter(s=>s.trim()))await this.q(s);await this.ensureClassStaff();await this.ensureRosterSync();}
+ async batch(statements){
+  if(!statements.length)return [];
+  if(typeof this.driver.batch==='function')return this.driver.batch(statements);
+  await this.q('BEGIN');
+  try{const results=[];for(const [text,params] of statements)results.push(await this.q(text,params));await this.q('COMMIT');return results;}
+  catch(error){try{await this.q('ROLLBACK');}catch{}throw error;}
+ }
  async ensureClassStaff(){if(!this.classStaffReady)this.classStaffReady=(async()=>{const [row]=await this.q("SELECT to_regclass('public.practice_class_staff') AS ready");if(!row?.ready)await this.q(await readFile(new URL('./class-staff-schema.sql',import.meta.url),'utf8'));})();try{await this.classStaffReady;}catch(error){this.classStaffReady=null;throw error;}}
+ async ensureRosterSync(){if(!this.rosterSyncReady)this.rosterSyncReady=(async()=>{const [row]=await this.q("SELECT to_regclass('public.practice_roster_sync_runs') AS ready");if(!row?.ready)await this.q(await readFile(new URL('./roster-sync-schema.sql',import.meta.url),'utf8'));})();try{await this.rosterSyncReady;}catch(error){this.rosterSyncReady=null;throw error;}}
  async userByName(name){return (await this.q('SELECT * FROM practice_users WHERE username=$1',[name.toLowerCase()]))[0];}
  async user(id){return (await this.q('SELECT * FROM practice_users WHERE id=$1',[id]))[0];}
  async createUser({username,nickname,role,passwordHash,mustChange=true}){return (await this.q('INSERT INTO practice_users(id,username,nickname,role,password_hash,must_change_password) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,username,nickname,role,active,must_change_password',[randomUUID(),username.toLowerCase(),nickname,role,passwordHash,mustChange]))[0];}
@@ -62,9 +70,13 @@ export class Repository{
   const classes=await this.q(`SELECT c.*,t.nickname AS teacher_name FROM practice_classes c LEFT JOIN practice_users t ON t.id=c.teacher_id WHERE ${scope} AND ${visible} ORDER BY c.name`,params);
   const enrollments=admin?await this.q('SELECT * FROM practice_enrollments'):await this.q(`SELECT e.* FROM practice_enrollments e JOIN practice_classes c ON c.id=e.class_id WHERE ${scope} AND c.archived_at IS NULL`,params);
   const classStaff=await this.q(`SELECT c.id AS class_id,u.id AS user_id,u.nickname,u.username,'teacher'::text AS role,true AS is_primary FROM practice_classes c JOIN practice_users u ON u.id=c.teacher_id WHERE ${scope} AND ${visible} UNION ALL SELECT c.id,s.user_id,u.nickname,u.username,s.role,false AS is_primary FROM practice_class_staff s JOIN practice_classes c ON c.id=s.class_id JOIN practice_users u ON u.id=s.user_id WHERE ${scope} AND ${visible} AND s.user_id IS DISTINCT FROM c.teacher_id`,params);
-  return {users,classes,enrollments,classStaff};
+  const rosterSyncRuns=admin?await this.recentRosterSyncRuns(15):[];
+  return {users,classes,enrollments,classStaff,rosterSyncRuns};
  }
- async createClass(name,teacherId){return (await this.q('INSERT INTO practice_classes(id,name,teacher_id) VALUES($1,$2,$3) RETURNING *',[randomUUID(),name,teacherId||null]))[0];}
+ async createClass(name,teacherId,classCode=null){
+  if(classCode)return (await this.q('INSERT INTO practice_classes(id,name,teacher_id,class_code) VALUES($1,$2,$3,$4) RETURNING *',[randomUUID(),name,teacherId||null,classCode]))[0];
+  return (await this.q('INSERT INTO practice_classes(id,name,teacher_id) VALUES($1,$2,$3) RETURNING *',[randomUUID(),name,teacherId||null]))[0];
+ }
  async classById(id){return (await this.q('SELECT * FROM practice_classes WHERE id=$1',[id]))[0];}
  async renameClass(id,name){return (await this.q('UPDATE practice_classes SET name=$2 WHERE id=$1 RETURNING *',[id,name]))[0];}
  async archiveClass(id,archived){return (await this.q('UPDATE practice_classes SET archived_at=CASE WHEN $2 THEN now() ELSE NULL END WHERE id=$1 RETURNING *',[id,archived]))[0];}
@@ -93,7 +105,87 @@ export class Repository{
  async finishReview(id,result,error=null){await this.q('UPDATE practice_reviews SET status=$2,original=$3::jsonb,error_code=$4,updated_at=now() WHERE id=$1',[id,error?'failed':'completed',result?JSON.stringify(result):null,error]);}
  async overrideReview(review,teacher,value,reason){await this.q('WITH changed AS (UPDATE practice_reviews SET teacher_override=$3::jsonb,updated_at=now() WHERE id=$1 RETURNING id) INSERT INTO practice_review_audit(id,review_id,teacher_id,previous_value,new_value,reason) SELECT $2,id,$4,$5::jsonb,$3::jsonb,$6 FROM changed',[review.id,randomUUID(),JSON.stringify(value),teacher.id,JSON.stringify(review.teacher_override||review.original),reason]);}
  async reviewAudit(id){return this.q('SELECT teacher_id,previous_value,new_value,reason,created_at FROM practice_review_audit WHERE review_id=$1 ORDER BY created_at',[id]);}
+ async rosterSnapshot(){
+  await this.ensureClassStaff();
+  await this.ensureRosterSync();
+  const [classes,users,enrollments]=await Promise.all([
+   this.q('SELECT id,name,class_code,teacher_id,archived_at FROM practice_classes ORDER BY created_at,id'),
+   this.q('SELECT id,username,nickname,role,active,must_change_password FROM practice_users ORDER BY created_at,id'),
+   this.q('SELECT class_id,student_id FROM practice_enrollments'),
+  ]);
+  return {classes,users,enrollments};
+ }
+ async applyRosterSyncPlan(plan,run){
+  await this.ensureClassStaff();
+  await this.ensureRosterSync();
+  const statements=[['SELECT pg_advisory_xact_lock(79601130)',[]]];
+  if(plan.classesToAttachCode.length){
+   statements.push([
+    'UPDATE practice_classes c SET class_code=v.class_code,name=v.name FROM jsonb_to_recordset($1::jsonb) AS v(id uuid,class_code text,name text) WHERE c.id=v.id AND c.class_code IS NULL',
+    [JSON.stringify(plan.classesToAttachCode)],
+   ]);
+  }
+  if(plan.classesToUpdate.length){
+   statements.push([
+    'UPDATE practice_classes c SET name=v.name,archived_at=CASE WHEN v.restore THEN NULL ELSE c.archived_at END FROM jsonb_to_recordset($1::jsonb) AS v(id uuid,name text,restore boolean) WHERE c.id=v.id',
+    [JSON.stringify(plan.classesToUpdate)],
+   ]);
+  }
+  if(plan.classesToCreate.length){
+   statements.push([
+    'INSERT INTO practice_classes(id,name,class_code) SELECT v.id,v.name,v.class_code FROM jsonb_to_recordset($1::jsonb) AS v(id uuid,name text,class_code text)',
+    [JSON.stringify(plan.classesToCreate)],
+   ]);
+  }
+  if(plan.studentsToCreate.length){
+   statements.push([
+    "INSERT INTO practice_users(id,username,nickname,role,password_hash,active,must_change_password) SELECT v.id,v.username,v.nickname,'student',v.password_hash,true,false FROM jsonb_to_recordset($1::jsonb) AS v(id uuid,username text,nickname text,password_hash text)",
+    [JSON.stringify(plan.studentsToCreate)],
+   ]);
+  }
+  if(plan.studentsToUpdate.length){
+   statements.push([
+    "UPDATE practice_users u SET nickname=v.nickname,active=true FROM jsonb_to_recordset($1::jsonb) AS v(id uuid,nickname text) WHERE u.id=v.id AND u.role='student'",
+    [JSON.stringify(plan.studentsToUpdate)],
+   ]);
+  }
+  if(plan.studentsToDeactivate.length){
+   const ids=plan.studentsToDeactivate.map(s=>s.id);
+   statements.push(["UPDATE practice_users SET active=false WHERE role='student' AND id=ANY($1::uuid[])",[ids]]);
+   statements.push(['DELETE FROM practice_sessions WHERE user_id=ANY($1::uuid[])',[ids]]);
+  }
+  if(plan.enrollmentsToRemove.length){
+   statements.push([
+    'DELETE FROM practice_enrollments e USING jsonb_to_recordset($1::jsonb) AS v(class_id uuid,student_id uuid) WHERE e.class_id=v.class_id AND e.student_id=v.student_id',
+    [JSON.stringify(plan.enrollmentsToRemove)],
+   ]);
+  }
+  if(plan.enrollmentsToAdd.length){
+   statements.push([
+    'INSERT INTO practice_enrollments(class_id,student_id) SELECT v.class_id,v.student_id FROM jsonb_to_recordset($1::jsonb) AS v(class_id uuid,student_id uuid) ON CONFLICT DO NOTHING',
+    [JSON.stringify(plan.enrollmentsToAdd)],
+   ]);
+  }
+  if(run){
+   statements.push([
+    'INSERT INTO practice_roster_sync_runs(id,trigger_source,dry_run,status,actor,summary,error_code) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',
+    [run.id,run.triggerSource,Boolean(run.dryRun),run.status,run.actor||'',JSON.stringify(run.summary||{}),run.errorCode||null],
+   ]);
+  }
+  await this.batch(statements);
+ }
+ async recordRosterSyncRun(run){
+  await this.ensureRosterSync();
+  await this.q(
+   'INSERT INTO practice_roster_sync_runs(id,trigger_source,dry_run,status,actor,summary,error_code) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',
+   [run.id,run.triggerSource,Boolean(run.dryRun),run.status,run.actor||'',JSON.stringify(run.summary||{}),run.errorCode||null]
+  );
+ }
+ async recentRosterSyncRuns(limit=15){
+  await this.ensureRosterSync();
+  return this.q('SELECT id,trigger_source,dry_run,status,actor,summary,error_code,created_at FROM practice_roster_sync_runs ORDER BY created_at DESC LIMIT $1',[Math.max(1,Math.min(50,Number(limit)||15))]);
+ }
 }
 let instance;
 let flyers16Correction;
-export async function productionRepository(){if(!process.env.DATABASE_URL)return null;if(!instance){const {neon}=await import('@neondatabase/serverless');const sql=neon(process.env.DATABASE_URL);instance=new Repository({query:(text,params)=>sql.query(text,params)});}await instance.ensureClassStaff();if(!flyers16Correction)flyers16Correction=import('./flyers16-correction.mjs').then(({correctFlyers16Results})=>correctFlyers16Results(instance)).catch(error=>{flyers16Correction=null;throw error;});await flyers16Correction;return instance;}
+export async function productionRepository(){if(!process.env.DATABASE_URL)return null;if(!instance){const {neon}=await import('@neondatabase/serverless');const sql=neon(process.env.DATABASE_URL);instance=new Repository({query:(text,params)=>sql.query(text,params),batch:statements=>sql.transaction(statements.map(([text,params])=>sql.query(text,params)))});}await instance.ensureClassStaff();await instance.ensureRosterSync();if(!flyers16Correction)flyers16Correction=import('./flyers16-correction.mjs').then(({correctFlyers16Results})=>correctFlyers16Results(instance)).catch(error=>{flyers16Correction=null;throw error;});await flyers16Correction;return instance;}

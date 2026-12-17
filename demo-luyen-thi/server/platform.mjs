@@ -133,6 +133,7 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
     requireUser(user,['student']);const assignment=await repo.assignment(id);if(!assignment)throw new ApiError(404,'Assignment not found.');if(!await repo.isEnrolled(assignment.class_id,user.id))throw new ApiError(403,'You are not enrolled in this class.');if(assignment.closed_at||assignment.class_archived_at)throw new ApiError(409,'This assignment has been cancelled.');const exam=getExam(assignment.exam_id);if(!exam||exam.version!==assignment.exam_version)throw new ApiError(409,'This test has been updated. Please contact your teacher.');const started=await repo.createAssignedAttempt(assignment,user);if(!started.attempt)throw new ApiError(409,'This assignment is no longer available.');return send(200,{...started,assignment});
    }
    if(resource==='staff'&&req.method==='GET'){requireUser(user,['teacher','admin']);return send(200,{...await repo.staffData(user),dailyAiLimit:Number(await repo.setting('daily_ai_limit'))||10});}
+   if(resource==='roster-sync-runs'&&req.method==='GET'){requireUser(user,['admin']);return send(200,{runs:await repo.recentRosterSyncRuns(20)});}
    if(resource==='activity'&&req.method==='GET'){
     requireUser(user,['teacher','admin']);const status=url.searchParams.get('status')||'all';
     const offset=Math.max(0,Math.min(10000,Number(url.searchParams.get('offset'))||0));
@@ -147,7 +148,9 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
     const changes={};if(typeof input.active==='boolean')changes.active=input.active;if(text(input.nickname,60))changes.nickname=text(input.nickname,60);if(input.password){changes.passwordHash=await passwordHash(input.password);changes.mustChange=false;}await repo.changeUser(id,changes);return send(200,{ok:true});
    }
    if(resource==='classes'&&req.method==='POST'){
-    requireUser(user,['admin']);const teacher=input.teacherId?await repo.user(input.teacherId):null;if(!text(input.name,100)||input.teacherId&&(!teacher||teacher.role!=='teacher'||!teacher.active))throw new ApiError(422,'Choose a valid class name and teacher.');return send(201,{class:await repo.createClass(text(input.name,100),teacher?.id)});
+    requireUser(user,['admin']);const name=text(input.name,100);const teacher=input.teacherId?await repo.user(input.teacherId):null;if(!name||input.teacherId&&(!teacher||teacher.role!=='teacher'||!teacher.active))throw new ApiError(422,'Choose a valid class name and teacher.');
+    if('classCode' in input&&typeof input.classCode!=='string')throw new ApiError(422,'Enter a valid class code.');const classCode='classCode' in input?text(input.classCode,30).toUpperCase():'';if(classCode&&!/^[A-Z0-9_-]{3,30}$/.test(classCode))throw new ApiError(422,'Enter a valid class code.');
+    return send(201,{class:await repo.createClass(name,teacher?.id,classCode||null)});
    }
    if(resource==='enroll'&&req.method==='POST'){requireUser(user,['admin']);const student=await repo.user(input.studentId),cls=await repo.classById(input.classId);if(student?.role!=='student')throw new ApiError(422,'Choose a student account.');if(!cls||cls.archived_at)throw new ApiError(422,'Choose an active class.');await repo.enroll(input.classId,input.studentId);return send(200,{ok:true});}
    if(resource==='settings'&&req.method==='POST'){requireUser(user,['admin']);if(!Number.isInteger(input.dailyAiLimit)||input.dailyAiLimit<1||input.dailyAiLimit>100)throw new ApiError(422,'Daily limit must be between 1 and 100.');await repo.setSetting('daily_ai_limit',input.dailyAiLimit);return send(200,{ok:true});}
