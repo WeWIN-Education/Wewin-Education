@@ -467,7 +467,7 @@ function appendSyncLog_(options, httpCode, data, summaryText) {
         '+' + (c.studentsCreated || 0) + ' / -' + (c.studentsDeactivated || 0) + ' / +' + (c.studentsReactivated || 0),
         '+' + (c.enrollmentsAdded || 0) + ' / -' + (c.enrollmentsRemoved || 0),
         c.invalidRows || 0,
-        summaryText.slice(0, 2000),
+        summaryText.slice(0, 45000),
       ],
     ]);
   } catch (logErr) {

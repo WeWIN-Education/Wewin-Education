@@ -78,11 +78,14 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
   const leavingStudent=await repo.createUser({username:'wewin01-hv-9999',nickname:'Bé Đã Nghỉ',role:'student',passwordHash:customPass,mustChange:false});
   const demoStudent=await repo.createUser({username:'demo.student',nickname:'Demo Student',role:'student',passwordHash:customPass,mustChange:false});
 
-  // Existing class on web WITHOUT class_code yet, with teacher + assistant + enrollment
-  const codelessMatchingClass=await repo.createClass('pre-starters 02',teacher.id);
+  // Existing class on web WITHOUT class_code yet (differs only by hyphen vs space), with teacher + assistant + enrollment
+  const codelessMatchingClass=await repo.createClass('PRE STARTERS 02',teacher.id);
   await repo.assignClassStaff(codelessMatchingClass.id,[teacher.id],[assistant.id]);
   await repo.enroll(codelessMatchingClass.id,existingStudent.id);
   await repo.enroll(codelessMatchingClass.id,leavingStudent.id);
+
+  // Existing XVNT codeless class "Movers 01" must NOT match NTL "MOVERS 1" (01 vs 1 stay distinct!)
+  const xvntMovers01=await repo.createClass('Movers 01',teacher.id);
 
   // Manual class WITHOUT class_code that is NOT in the Sheet (must stay untouched!)
   const manualClass=await repo.createClass('Lớp thử nghiệm nội bộ',teacher.id);
@@ -111,6 +114,8 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
     {source:'xvnt',rowNumber:4,nickname:'Huỳnh Lâm Nhã Ái (Pending)',className:'Pre-Starters 02',username:'WeWIN-HV02-16450',classCode:'WW00212'},
     // NTL branch row restoring archived class WW00299 with new name
     {source:'ntl',rowNumber:2,nickname:'Trần Đăng Khôi (em Đăng Khánh)',className:'STARTERS 3',username:'WeWIN01-HV-1279',classCode:'WW00299'},
+    // NTL MOVERS 1 must NOT collide with XVNT Movers 01
+    {source:'ntl',rowNumber:5,nickname:'Trần Đăng Khôi (em Đăng Khánh)',className:'MOVERS 1',username:'WeWIN01-HV-1279',classCode:'WW00289'},
     // Row conflicting with existing teacher username (must be skipped safely)
     {source:'ntl',rowNumber:3,nickname:'Teacher Conflict',className:'STARTERS 3',username:'teacher.lan',classCode:'WW00299'},
     // Invalid row missing classCode (must be reported as warning, not crash sync)
@@ -124,13 +129,13 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
   assert.equal(dry.body.dryRun,true);
   assert.equal(dry.body.hasChanges,true);
   assert.equal(dry.body.counts.classesAttachedCode,1);
-  assert.equal(dry.body.counts.classesCreated,1);
+  assert.equal(dry.body.counts.classesCreated,2);
   assert.equal(dry.body.counts.classesRestored,1);
   assert.equal(dry.body.counts.studentsCreated,2);
   assert.equal(dry.body.counts.studentsDeactivated,1);
   assert.equal(dry.body.counts.roleConflicts,1);
   assert.equal(dry.body.counts.invalidRows,1);
-  assert.equal(dry.body.counts.unmatchedWebClassesWithoutCode,1);
+  assert.equal(dry.body.counts.unmatchedWebClassesWithoutCode,2);
   assert.equal((await repo.classById(codelessMatchingClass.id)).class_code,null,'dry-run must not write to DB');
   assert.equal((await repo.user(leavingStudent.id)).active,true,'dry-run must not deactivate student');
 
@@ -159,7 +164,8 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
   assert.equal(ended.archived_at,null);
   assert.equal(await repo.isEnrolled(endedManagedClass.id,leavingStudent.id),false);
 
-  // Manual codeless class and protected student untouched
+  // Manual codeless class and XVNT Movers 01 (must not match NTL MOVERS 1) stay untouched
+  assert.equal((await repo.classById(xvntMovers01.id)).class_code,null);
   assert.equal((await repo.user(demoStudent.id)).active,true);
   assert.equal(await repo.isEnrolled(manualClass.id,demoStudent.id),true);
 

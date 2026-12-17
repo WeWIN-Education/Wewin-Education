@@ -18,7 +18,7 @@ export function cleanText(value,max=100){
 }
 
 export function normalizeClassNameKey(name){
- return cleanText(name,100).toLowerCase();
+ return cleanText(name,100).replace(/[-–—]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
 }
 
 function configuredSecret(secretOverride){
