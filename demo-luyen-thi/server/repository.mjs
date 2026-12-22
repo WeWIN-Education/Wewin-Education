@@ -18,6 +18,7 @@ export class Repository{
  async user(id){return (await this.q('SELECT * FROM practice_users WHERE id=$1',[id]))[0];}
  async createUser({username,nickname,role,passwordHash,mustChange=true}){return (await this.q('INSERT INTO practice_users(id,username,nickname,role,password_hash,must_change_password) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,username,nickname,role,active,must_change_password',[randomUUID(),username.toLowerCase(),nickname,role,passwordHash,mustChange]))[0];}
  async changeUser(id,changes){const columns={nickname:'nickname',active:'active',passwordHash:'password_hash',mustChange:'must_change_password'};const entries=Object.entries(changes).filter(([k])=>columns[k]);if(!entries.length)return;await this.q(`UPDATE practice_users SET ${entries.map(([k],i)=>columns[k]+'=$'+(i+2)).join(',')} WHERE id=$1`,[id,...entries.map(([,v])=>v)]);if(changes.active===false||changes.passwordHash)await this.q('DELETE FROM practice_sessions WHERE user_id=$1',[id]);}
+ async unlockAllStudents(){return this.q("UPDATE practice_users SET active=true WHERE role='student' AND active=false RETURNING id");}
  async session(hash){return (await this.q('SELECT u.* FROM practice_sessions s JOIN practice_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true',[hash]))[0];}
  async newSession(hash,id){await this.q("INSERT INTO practice_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')",[hash,id]);}
  async endSession(hash){await this.q('DELETE FROM practice_sessions WHERE token_hash=$1',[hash]);}

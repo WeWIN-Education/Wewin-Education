@@ -9,14 +9,14 @@ import {newClassForm,renderClassManagement} from '../assignments-ui.mjs';
 
 const TEST_SECRET='test-roster-sync-secret-at-least-thirty-two-characters-long';
 
-async function startTestServer(repo,{secret=TEST_SECRET,protectedUsernames}={}){
+async function startTestServer(repo,{secret=TEST_SECRET,protectedUsernames,deactivateMissing}={}){
  const platform=createPlatformHandler({getRepository:async()=>repo});
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   if(path==='/api/hub/roster-sync'){
    res.setHeader('Content-Type','application/json; charset=utf-8');
    if(req.method!=='POST'){res.statusCode=405;return res.end(JSON.stringify({ok:false,code:'METHOD_NOT_ALLOWED'}));}
-   const result=await handleRosterSync(req,{getRepository:async()=>repo,secret,protectedUsernames});
+   const result=await handleRosterSync(req,{getRepository:async()=>repo,secret,protectedUsernames,deactivateMissing});
    res.statusCode=result.status;
    return res.end(JSON.stringify(result.body));
   }
@@ -68,7 +68,7 @@ test('roster sync enforces Bearer auth, source completeness and formula error re
 
 test('roster sync matches codeless classes, handles multi-class/promotion/deactivation/reactivation and preserves passwords & teachers',async()=>{
  const db=new PGlite(),repo=new Repository(db);await repo.migrate();
- const {server,practice,sync}=await startTestServer(repo,{protectedUsernames:'demo.student'});
+ const {server,practice,sync}=await startTestServer(repo,{protectedUsernames:'demo.student',deactivateMissing:true});
  try{
   const customPass=await passwordHash('Custom-Pass-999');
   const admin=await repo.createUser({username:'admin',nickname:'Admin',role:'admin',passwordHash:customPass,mustChange:false});
@@ -248,7 +248,7 @@ test('roster sync matches codeless classes, handles multi-class/promotion/deacti
 
 test('safety guardrail blocks sudden mass deactivation unless manually forced',async()=>{
  const db=new PGlite(),repo=new Repository(db);await repo.migrate();
- const {server,sync}=await startTestServer(repo);
+ const {server,sync}=await startTestServer(repo,{deactivateMissing:true});
  try{
   const pass=await passwordHash('123');
   const cls=await repo.createClass('Starters 01',null,'WW00215');
@@ -367,5 +367,75 @@ test('CL staff sync assigns teachers and assistants by full name, skips non-exam
   assert.ok(!afterCreate.body.warnings.missingStaff.some(m=>m.name==='Huỳnh Mỹ Ái'));
   const ket01After=await repo.q('SELECT user_id,role FROM practice_class_staff WHERE class_id=$1',[ket01.id]);
   assert.deepEqual(ket01After,[{user_id:myAiUser.id,role:'assistant'}]);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await db.close();}
+});
+
+test('auto-lock is disabled by default, toggleable by admin settings, and admin can bulk unlock locked students',async()=>{
+ const db=new PGlite(),repo=new Repository(db);await repo.migrate();
+ const {server,practice,sync}=await startTestServer(repo);
+ try{
+  const pass=await passwordHash('123');
+  const admin=await repo.createUser({username:'admin',nickname:'Admin',role:'admin',passwordHash:pass,mustChange:false});
+  const teacher=await repo.createUser({username:'gv.one',nickname:'GV One',role:'teacher',passwordHash:pass,mustChange:false});
+  const lockedTeacher=await repo.createUser({username:'gv.locked',nickname:'GV Locked',role:'teacher',passwordHash:pass,mustChange:false});
+  await repo.changeUser(lockedTeacher.id,{active:false});
+  const s1=await repo.createUser({username:'wewin01-hv-1001',nickname:'Học viên A',role:'student',passwordHash:pass,mustChange:false});
+  const s2=await repo.createUser({username:'wewin01-hv-1002',nickname:'Học viên B',role:'student',passwordHash:pass,mustChange:false});
+  const previouslyLocked=await repo.createUser({username:'wewin01-hv-1003',nickname:'Học viên C',role:'student',passwordHash:pass,mustChange:false});
+  await repo.changeUser(previouslyLocked.id,{active:false});
+
+  const cls=await repo.createClass('STARTERS 01',teacher.id,'WW00215');
+  await repo.enroll(cls.id,s1.id);
+  await repo.enroll(cls.id,s2.id);
+
+  const s2Login=await practice('login',{data:{username:'wewin01-hv-1002',password:'123'}});
+  assert.equal(s2Login.status,200);
+
+  // Sync with only s1 -> s2 is removed from class, NOT deactivated, and stays signed in!
+  const first=await sync({
+   triggerSource:'scheduled',
+   sources:['xvnt','ntl'],
+   rows:[{source:'xvnt',rowNumber:2,nickname:'Học viên A',className:'STARTERS 01',username:'WeWIN01-HV-1001',classCode:'WW00215'}],
+  });
+  assert.equal(first.status,200);
+  assert.equal(first.body.autoLockEnabled,false);
+  assert.equal(first.body.counts.studentsDeactivated,0);
+  assert.equal(await repo.isEnrolled(cls.id,s2.id),false,'removed from class roster');
+  assert.equal((await repo.user(s2.id)).active,true,'account remains active when auto-lock is off');
+  assert.equal((await practice('session',{cookie:s2Login.cookie})).body.user.id,s2.id,'session preserved');
+
+  // Admin & teacher permissions on settings & unlock-students
+  const adminCookie=(await practice('login',{data:{username:'admin',password:'123'}})).cookie;
+  const teacherCookie=(await practice('login',{data:{username:'gv.one',password:'123'}})).cookie;
+  assert.equal((await practice('staff',{cookie:adminCookie})).body.rosterSyncAutoLock,false);
+  assert.equal((await practice('settings',{cookie:teacherCookie,data:{rosterSyncAutoLock:true}})).status,403);
+  assert.equal((await practice('unlock-students',{cookie:teacherCookie,data:{confirm:true}})).status,403);
+  assert.equal((await practice('unlock-students',{cookie:adminCookie,data:{}})).status,422);
+
+  // Admin unlocks all locked students -> previouslyLocked becomes active, lockedTeacher stays locked!
+  const unlocked=await practice('unlock-students',{cookie:adminCookie,data:{confirm:true}});
+  assert.equal(unlocked.status,200);
+  assert.equal(unlocked.body.unlockedCount,1);
+  assert.equal((await repo.user(previouslyLocked.id)).active,true);
+  assert.equal((await repo.user(lockedTeacher.id)).active,false,'teachers must never be unlocked by student bulk unlock');
+
+  // Admin turns auto-lock ON via settings -> next sync deactivates missing students
+  assert.equal((await practice('settings',{cookie:adminCookie,data:{rosterSyncAutoLock:true}})).status,200);
+  assert.equal((await practice('staff',{cookie:adminCookie})).body.rosterSyncAutoLock,true);
+  const second=await sync({
+   triggerSource:'manual',
+   sources:['xvnt','ntl'],
+   rows:[{source:'xvnt',rowNumber:2,nickname:'Học viên A',className:'STARTERS 01',username:'WeWIN01-HV-1001',classCode:'WW00215'}],
+  });
+  assert.equal(second.status,200);
+  assert.equal(second.body.autoLockEnabled,true);
+  assert.equal(second.body.counts.studentsDeactivated,2);
+  assert.equal((await repo.user(s2.id)).active,false);
+  assert.equal((await repo.user(previouslyLocked.id)).active,false);
+
+  // Admin turns auto-lock back OFF via settings
+  assert.equal((await practice('settings',{cookie:adminCookie,data:{rosterSyncAutoLock:false}})).status,200);
+  assert.equal((await practice('staff',{cookie:adminCookie})).body.rosterSyncAutoLock,false);
+  assert.ok(admin.id);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await db.close();}
 });

@@ -132,7 +132,7 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
    if(resource==='assignment-start'&&req.method==='POST'){
     requireUser(user,['student']);const assignment=await repo.assignment(id);if(!assignment)throw new ApiError(404,'Assignment not found.');if(!await repo.isEnrolled(assignment.class_id,user.id))throw new ApiError(403,'You are not enrolled in this class.');if(assignment.closed_at||assignment.class_archived_at)throw new ApiError(409,'This assignment has been cancelled.');const exam=getExam(assignment.exam_id);if(!exam||exam.version!==assignment.exam_version)throw new ApiError(409,'This test has been updated. Please contact your teacher.');const started=await repo.createAssignedAttempt(assignment,user);if(!started.attempt)throw new ApiError(409,'This assignment is no longer available.');return send(200,{...started,assignment});
    }
-   if(resource==='staff'&&req.method==='GET'){requireUser(user,['teacher','admin']);return send(200,{...await repo.staffData(user),dailyAiLimit:Number(await repo.setting('daily_ai_limit'))||10});}
+   if(resource==='staff'&&req.method==='GET'){requireUser(user,['teacher','admin']);const autoLock=user.role==='admin'?await repo.setting('roster_sync_auto_lock'):false;return send(200,{...await repo.staffData(user),dailyAiLimit:Number(await repo.setting('daily_ai_limit'))||10,rosterSyncAutoLock:typeof autoLock==='boolean'?autoLock:process.env.ROSTER_SYNC_DEACTIVATE_MISSING==='true'});}
    if(resource==='roster-sync-runs'&&req.method==='GET'){requireUser(user,['admin']);return send(200,{runs:await repo.recentRosterSyncRuns(20)});}
    if(resource==='activity'&&req.method==='GET'){
     requireUser(user,['teacher','admin']);const status=url.searchParams.get('status')||'all';
@@ -153,7 +153,20 @@ export function createPlatformHandler({getRepository=productionRepository,ai=ass
     return send(201,{class:await repo.createClass(name,teacher?.id,classCode||null)});
    }
    if(resource==='enroll'&&req.method==='POST'){requireUser(user,['admin']);const student=await repo.user(input.studentId),cls=await repo.classById(input.classId);if(student?.role!=='student')throw new ApiError(422,'Choose a student account.');if(!cls||cls.archived_at)throw new ApiError(422,'Choose an active class.');await repo.enroll(input.classId,input.studentId);return send(200,{ok:true});}
-   if(resource==='settings'&&req.method==='POST'){requireUser(user,['admin']);if(!Number.isInteger(input.dailyAiLimit)||input.dailyAiLimit<1||input.dailyAiLimit>100)throw new ApiError(422,'Daily limit must be between 1 and 100.');await repo.setSetting('daily_ai_limit',input.dailyAiLimit);return send(200,{ok:true});}
+   if(resource==='settings'&&req.method==='POST'){
+    requireUser(user,['admin']);
+    let changed=false;
+    if('dailyAiLimit' in input){if(!Number.isInteger(input.dailyAiLimit)||input.dailyAiLimit<1||input.dailyAiLimit>100)throw new ApiError(422,'Daily limit must be between 1 and 100.');await repo.setSetting('daily_ai_limit',input.dailyAiLimit);changed=true;}
+    if('rosterSyncAutoLock' in input){if(typeof input.rosterSyncAutoLock!=='boolean')throw new ApiError(422,'Choose whether roster sync locks missing student accounts.');await repo.setSetting('roster_sync_auto_lock',input.rosterSyncAutoLock);changed=true;}
+    if(!changed)throw new ApiError(422,'Choose a setting to update.');
+    return send(200,{ok:true});
+   }
+   if(resource==='unlock-students'&&req.method==='POST'){
+    requireUser(user,['admin']);
+    if(input.confirm!==true)throw new ApiError(422,'Confirm unlocking student accounts.');
+    const unlocked=await repo.unlockAllStudents();
+    return send(200,{ok:true,unlockedCount:unlocked.length});
+   }
    if(resource==='review-override'&&req.method==='POST'){
     requireUser(user,['teacher','admin']);const attempt=await repo.attempt(id);await canRead(attempt);const review=await repo.reviewForAttempt(id);if(!review)throw new ApiError(404,'Request an AI review before adjusting its feedback.');const exam=getExam(attempt.exam_id);let value;try{value=validateReview(input.review,exam.levelKey==='movers'?6:5,writingPart(exam).questions.length);}catch{throw new ApiError(422,'Provide complete, valid writing feedback.');}const reason=text(input.reason,1000);if(!reason)throw new ApiError(422,'Please give a reason for this adjustment.');await repo.overrideReview(review,user,value,reason);return send(200,{review:await repo.reviewForAttempt(id),audit:await repo.reviewAudit(review.id)});
    }

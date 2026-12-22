@@ -249,7 +249,7 @@ export function normalizeRosterInput(payload){
  };
 }
 
-export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Set(),idFactory=randomUUID}={}){
+export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Set(),deactivateMissing=false,idFactory=randomUUID}={}){
  const existingClassesByCode=new Map();
  const codelessActiveByName=new Map();
  const duplicateCodelessNames=new Set();
@@ -372,7 +372,7 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
   if(!studentMetaById.has(user.id))studentMetaById.set(user.id,{id:user.id,username:uname,nickname:user.nickname});
   if(user.active){
    activeManagedStudentsBefore+=1;
-   if(!normalized.studentsByUsername.has(uname)){
+   if(deactivateMissing&&!normalized.studentsByUsername.has(uname)){
     studentsToDeactivate.push({id:user.id,username:uname,nickname:user.nickname});
    }
   }
@@ -693,6 +693,7 @@ export function computeRosterDiff(snapshot,normalized,{protectedUsernames=new Se
   safetyReasons,
   summary:{
    sources:normalized.sources,
+   autoLockEnabled:Boolean(deactivateMissing),
    counts,
    details,
    warnings,
@@ -711,7 +712,7 @@ async function hashNewStudents(students,defaultPassword='123'){
  return out;
 }
 
-export async function handleRosterSync(req,{getRepository=productionRepository,secret,protectedUsernames}={}){
+export async function handleRosterSync(req,{getRepository=productionRepository,secret,protectedUsernames,deactivateMissing}={}){
  const auth=authorizeRosterSyncBearer(req,{secret});
  if(!auth.ok)return {status:auth.status,body:{ok:false,code:auth.code,message:auth.message}};
 
@@ -728,7 +729,12 @@ export async function handleRosterSync(req,{getRepository=productionRepository,s
  const runId=randomUUID();
  const snapshot=await repo.rosterSnapshot();
  const exempt=protectedUsernames instanceof Set?protectedUsernames:parseProtectedUsernames(protectedUsernames);
- const diff=computeRosterDiff(snapshot,input,{protectedUsernames:exempt});
+ let autoLock=deactivateMissing;
+ if(typeof autoLock!=='boolean'){
+  const stored=await repo.setting('roster_sync_auto_lock');
+  autoLock=typeof stored==='boolean'?stored:process.env.ROSTER_SYNC_DEACTIVATE_MISSING==='true';
+ }
+ const diff=computeRosterDiff(snapshot,input,{protectedUsernames:exempt,deactivateMissing:autoLock});
 
  if(input.dryRun){
   const status=diff.safetyBlocked?'blocked':'completed';
